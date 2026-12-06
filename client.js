@@ -522,7 +522,8 @@ window.__ModuleLoader__.load({
                 ? h('div', { className: 'dmr-mono', style: { marginTop: 6 } },
                     Object.entries(st.repos).slice(0, 5).map(([name, r]) =>
                       h('div', { key: name },
-                        name + '　' + (r.stars || 0) + ' stars　' +
+                        name + '　' + (r.stars || 0) + ' stars' +
+                        (r.weekTotal ? '（本周 +' + r.weekTotal + '）' : '') + '　' +
                         (r.openIssues || 0) + ' open issues' +
                         (r.newestPR ? '　最新 PR #' + r.newestPR : ''))),
                     Object.keys(st.repos).length > 5
