@@ -135,7 +135,8 @@ The file must have this shape:
 ## Limits
 
 - **Your machine has to be running.** This is a local plugin; if the machine sleeps, so does the radar.
-- **PR-centric.** It watches the specific PRs you list, not whole repositories. Repository-level events (new issues, releases, stars) are not implemented yet.
+- **PRs come first; only three repository-level things.** Every listed PR is watched; at repository level it watches stars / new issues / new PRs — not releases, forks, or discussions.
+- **Plan 1 only covers three kinds.** Local-only mode stays dependency-free and only sees merged / closed / CI failure.
 - Always configure a token if you watch more than a couple of PRs — GitHub's unauthenticated rate limit is low.
 
 ## License
