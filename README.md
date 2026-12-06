@@ -141,3 +141,32 @@ The file must have this shape:
 ## License
 
 MIT
+
+## FAQ
+
+**Not getting notifications?** Check in this order:
+
+1. Open the settings page — any red text? How old is "last check"?
+2. Is "pending" zero or piling up? A pile means nothing consumed it (probably no idle session to wake).
+3. Plans 2 and 3 also need the collector running: how fresh is the state file? The panel warns when it goes stale.
+4. Plan 1: make sure a token was found — the panel says so directly.
+
+**The state file always says "stale"?**
+
+The collector is not updating it. Turn on "Autostart (keep-alive)" so it runs on a schedule, or run the collector once by hand and read what it complains about.
+
+**What token permissions?**
+
+Read-only is enough — plain metadata read on public repositories. Leave it empty and the plugin tries `GITHUB_TOKEN`, then your local `git credential`.
+
+**Will it interrupt me?**
+
+Plan 2 does not (it only surfaces what you missed when a session starts). Plan 3 wakes you mid-session. If that is too much, switch off the kinds you do not care about or use plan 2.
+
+**Does it send my data anywhere?**
+
+Plan 1 only reads from GitHub; nothing leaves your machine. Plans 2 and 3 talk to **your own** collector, not to any third-party service.
+
+**How many PRs can it watch?**
+
+The panel allows up to 50 (about 4 requests per PR per round). A GitHub token gives 5000 requests/hour — plenty.
