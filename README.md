@@ -78,6 +78,32 @@ The latter two need a collector of your own (e.g. a Worker on Cloudflare that dr
 
 **Nothing is reported twice**: a change is produced once by the collector and enters the `pending` queue; the session-start reminder and the in-session plugin race to consume it, and consumed items move to `log` (with `reportedBy` / `reportedAt`) as an archive.
 
+## Keep-alive: collect even when DSH is not running
+
+In `file` mode a collector script drains cloud events into a local file. Normally the plugin and the session-start check trigger it — which means **nothing drains while DSH is closed**, and after a reboot you may wait a long time for fresh data.
+
+Turn on **"Autostart (keep-alive)"** and the plugin registers a **per-user** Windows scheduled task (no administrator, no UAC prompt):
+
+- runs the collector every 30 minutes
+- starts within 30 minutes of logon
+
+**It turns itself off**: switching to plain local polling, disabling the plugin, or clearing the collector script deletes the task — no orphaned scheduler entries left running.
+
+> Before uninstalling the plugin, flip that switch off, or run `schtasks /Delete /TN DSH-MarketRadar-Pull /F`.
+
+## What happens if your machine is off for a long time
+
+The cloud half keeps running (it is not on your machine): one collection pass every 30 minutes, events go to a queue. When you boot again:
+
+1. The plugin notices its snapshot is stale and pulls once
+2. It drains every event you have not been told about yet
+3. **If more than 20 piled up, they are drained at once and merged into one summary** — not drip-fed over a dozen rounds
+
+Two limits worth knowing:
+
+- **The cloud queue keeps the latest 200 events.** If more than 200 changes happen while you are away, older ones roll off. That only bites on very busy repositories.
+- **If the cloud event stream is reset** (namespace swapped, KV cleared), the plugin notices that its local progress is ahead of the cloud, resets itself and says so — instead of silently receiving nothing forever.
+
 ## Advanced: read from an external collector
 
 By default the plugin queries GitHub itself (`local` mode). If your machine sleeps a lot and you would rather have something always-on do the watching, point `source` at a state file:

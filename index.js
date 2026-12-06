@@ -48,6 +48,7 @@ const DEFAULTS = {
   staleMin: 60,
   stateFile: '',
   collectScript: '',
+  autostart: false,
   pollInSession: true,
   watch: [],
   notifyOn: ALL_EVENT_TYPES.slice(),
@@ -113,6 +114,49 @@ function describeEvent(c, type) {
   }
 }
 
+/* ---------------- 开机自启（Windows 计划任务） ---------------- */
+
+const TASK_NAME = 'DSH-MarketRadar-Pull';
+
+/** 什么情况下应该让采集脚本开机自启：只在「本机要跑采集」的模式下才需要 */
+function wantsAutostart(cfg) {
+  if (!cfg.enabled) return false;
+  const source = cfg.source || 'local';
+  // local 模式插件自己查 GitHub，本机采集脚本根本没用途
+  if (source === 'local') return false;
+  return Boolean(cfg.autostart && cfg.collectScript);
+}
+
+function taskInstalled() {
+  try {
+    execFileSync('schtasks.exe', ['/Query', '/TN', TASK_NAME, '/FO', 'LIST'], {
+      stdio: 'ignore',
+      timeout: 15_000,
+      windowsHide: true,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function installTask(script) {
+  const tr = '"' + process.execPath + '" "' + script + '"';
+  execFileSync('schtasks.exe', ['/Create', '/TN', TASK_NAME, '/TR', tr, '/SC', 'MINUTE', '/MO', '30', '/RL', 'LIMITED', '/F'], {
+    stdio: 'ignore',
+    timeout: 30_000,
+    windowsHide: true,
+  });
+}
+
+function removeTask() {
+  for (const name of [TASK_NAME, TASK_NAME + '-Logon']) {
+    try {
+      execFileSync('schtasks.exe', ['/Delete', '/TN', name, '/F'], { stdio: 'ignore', timeout: 15_000, windowsHide: true });
+    } catch {}
+  }
+}
+
 function resolveToken(cfg) {
   if (cfg.githubToken) return String(cfg.githubToken);
   if (process.env.GITHUB_TOKEN) return process.env.GITHUB_TOKEN;
@@ -143,6 +187,7 @@ function publicConfig(cfg) {
     staleMin: Number(cfg.staleMin) || 60,
     stateFile: String(cfg.stateFile || ''),
     collectScript: String(cfg.collectScript || ''),
+    autostart: Boolean(cfg.autostart),
     pollInSession: cfg.pollInSession !== false,
     watch: Array.isArray(cfg.watch) ? cfg.watch : [],
     notifyOn: Array.isArray(cfg.notifyOn) ? cfg.notifyOn : DEFAULTS.notifyOn,
@@ -157,6 +202,7 @@ function normalize(patch, base) {
   if (patch.source !== undefined && ['local', 'file', 'both'].includes(patch.source)) next.source = patch.source;
   if (patch.stateFile !== undefined) next.stateFile = String(patch.stateFile);
   if (patch.collectScript !== undefined) next.collectScript = String(patch.collectScript);
+  if (patch.autostart !== undefined) next.autostart = Boolean(patch.autostart);
   if (patch.pollInSession !== undefined) next.pollInSession = Boolean(patch.pollInSession);
   if (patch.githubToken !== undefined) next.githubToken = String(patch.githubToken);
   if (patch.intervalMin !== undefined) {
@@ -215,12 +261,43 @@ class Radar {
   }
 
   start() {
+    this.syncAutostart();
     this.resetTimer();
     if (this.shouldTick()) this.pollNow().catch(() => {});
     return () => {
       if (this.timer) clearInterval(this.timer);
       this.timer = null;
     };
+  }
+
+  /**
+   * 把开机自启对齐到当前模式（幂等）。
+   * 切到 local 模式、关掉插件、清空采集脚本时都会走到「卸掉」那一支 ——
+   * 这就是「功能切换走之后必须关掉自启」的落点。
+   */
+  syncAutostart() {
+    if (process.platform !== 'win32') {
+      this.autostartState = 'unsupported';
+      return this.autostartState;
+    }
+    const want = wantsAutostart(this.cfg);
+    let have = false;
+    try { have = taskInstalled(); } catch { have = false; }
+    try {
+      if (want && !have) {
+        installTask(this.cfg.collectScript);
+        this.autostartState = 'installed';
+      } else if (!want && have) {
+        removeTask();
+        this.autostartState = 'removed';
+      } else {
+        this.autostartState = have ? 'installed' : 'none';
+      }
+    } catch (err) {
+      this.autostartState = 'error';
+      this.lastError = '设置开机自启失败：' + String(err?.message || err);
+    }
+    return this.autostartState;
   }
 
   /** 这个模式下插件到底要不要自己定时跑 */
@@ -371,7 +448,9 @@ class Radar {
       const queue = Array.isArray(latest.pending) ? latest.pending : [];
       if (!queue.length) return { ok: true, taken: [] };
 
-      const taken = queue.slice(0, 8);
+      // 平时一次 8 条；积压超过 20 条说明关机很久了，一次取完合并成一条摘要报
+      const burst = queue.length > 20;
+      const taken = burst ? queue.slice() : queue.slice(0, 8);
       const stamp = new Date().toISOString();
       latest.pending = queue.slice(taken.length);
       latest.log = (Array.isArray(latest.log) ? latest.log : [])
@@ -511,7 +590,14 @@ class Radar {
       const text = describeEvent(c, type);
       return head + '　' + (c.pr ? c.repo + '　' : '') + text;
     });
-    const text = ['[市场雷达] GitHub 有变化：', ...lines, '', '要不要看一眼？'].join('\n');
+    // 关机很久回来会积压几十条：合并成一条摘要，别一条一条砸过去
+    const text = changes.length > 5
+      ? ['[市场雷达] 攒了 ' + changes.length + ' 条变化（你可能离开了一段时间），前面几条：',
+          ...lines.slice(0, 8),
+          changes.length > 8 ? '……还有 ' + (changes.length - 8) + ' 条，都记在 log 里' : '',
+          '',
+          '要不要看一眼？'].filter(Boolean).join('\n')
+      : ['[市场雷达] GitHub 有变化：', ...lines, '', '要不要看一眼？'].join('\n');
     try {
       if (typeof target.followup === 'function') {
         target.followup(text);
@@ -542,6 +628,8 @@ class Radar {
       watched,
       fileAgeMin: this.fileAgeMin(),
       pendingCount: this.filePendingCount(),
+      autostartState: this.autostartState || 'unknown',
+      lastEventId: (() => { const d = this.fileDoc(); return d && typeof d.lastEventId === 'number' ? d.lastEventId : null; })(),
       logRecent: this.fileLogRecent(),
     };
   }
@@ -681,6 +769,7 @@ class Radar {
       this.cfg = normalize({}, DEFAULTS);
       writeJson(CONFIG_FILE, publicConfig(this.cfg));
       this.resetTimer();
+      this.syncAutostart();
       this.sendJson(res, 200, { ok: true, config: publicConfig(this.cfg) });
       return;
     }
@@ -695,6 +784,7 @@ class Radar {
     }
     writeJson(CONFIG_FILE, publicConfig(this.cfg));
     this.resetTimer();
+    this.syncAutostart();
     this.sendJson(res, 200, { ok: true, config: publicConfig(this.cfg) });
   }
 }

@@ -388,6 +388,25 @@ window.__ModuleLoader__.load({
                 '填了就由插件在「文件过期」时自己跑一次（一个能把云端结果落盘的脚本，比如 node xxx.mjs）。',
                 ' 不填也行——那就完全由外部的定时任务负责更新，插件只读。')),
 
+            plan === 'local' ? null : h(Field, { label: '开机自启（保活）' },
+              h('label', { className: 'dmr-switch' },
+                h('input', { type: 'checkbox', checked: Boolean(draft.autostart), onChange: set('autostart') }),
+                h('span', null, draft.autostart ? '开' : '关')),
+              h(Note, null,
+                h('div', null, h('b', null, '干什么：'), '建一个 Windows 计划任务，登录时触发一次、之后每 30 分钟跑一次采集脚本。'),
+                h('div', null, '这样 DSH 没开、也没人开会话时，云端的变化照样会被搬进本地文件，你下次开工直接就有数据。'),
+                h('div', null, '用的是当前用户权限（不要管理员、不弹 UAC）。'),
+                h('div', null,
+                  h('b', null, '会自动关掉：'),
+                  '切到「方案一 · 纯本地轮询」、关掉插件、或清空采集脚本时，这个任务会被自动删除 —— 免得机器上留着一个没人管的定时任务空跑。'),
+                st.autostartState === 'installed'
+                  ? h('div', { className: 'dmr-ok' }, '状态：计划任务已存在')
+                  : st.autostartState === 'unsupported'
+                    ? h('div', { className: 'dmr-hint' }, '状态：非 Windows，不支持')
+                    : st.autostartState === 'error'
+                      ? h('div', { className: 'dmr-warn' }, '状态：设置失败，看下面的错误')
+                      : h('div', { className: 'dmr-hint' }, '状态：计划任务还没建'))),
+
             plan === 'local' ? null : h(Field, { label: '文件过期阈值（分钟）' },
               h('input', {
                 className: 'dmr-num', type: 'number', min: 5, max: 1440,
@@ -463,6 +482,10 @@ window.__ModuleLoader__.load({
           /* ---- 状态 ---- */
           h('div', { className: 'dmr-sec' },
             h('div', { className: 'dmr-sec-title' }, '现在的情况'),
+            st.fileAgeMin !== null && st.fileAgeMin !== undefined && st.fileAgeMin > (draft.staleMin || 60) * 2
+              ? h('div', { className: 'dmr-warn' },
+                  '⚠️ 快照已经 ', st.fileAgeMin, ' 分钟没更新了 —— 云端采集可能停了，或者状态文件路径不对。')
+              : null,
             h('div', { className: 'dmr-state' },
               h('div', null, '上次检查：', st.lastPollAt ? new Date(st.lastPollAt).toLocaleString() : '还没检查过',
                 st.lastSource ? h('span', { className: 'dmr-hint' }, '（来源 ' + st.lastSource + '）') : null),
@@ -473,6 +496,12 @@ window.__ModuleLoader__.load({
                 ? h('div', null, '待汇报：', st.pendingCount > 0
                     ? h('span', { className: 'dmr-warn' }, st.pendingCount + ' 条（等人空闲了就叫）')
                     : h('span', null, '0 条（都报过了）'))
+                : null,
+              (st.lastEventId !== null && st.lastEventId !== undefined)
+                ? h('div', null, '本机进度：收到第 ', String(st.lastEventId), ' 条事件')
+                : null,
+              (st.lastEventId !== null && st.lastEventId !== undefined)
+                ? h('div', null, '本机进度：收到第 ', String(st.lastEventId), ' 条事件')
                 : null,
               st.lastFireAt ? h('div', null, '上次叫醒：', new Date(st.lastFireAt).toLocaleString()) : null,
               st.lastError ? h('div', { className: 'dmr-warn' }, '出错：' + st.lastError) : null,
