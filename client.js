@@ -292,9 +292,14 @@ window.__ModuleLoader__.load({
 
       const poll = async () => {
         const r = await post('/poll', {});
-        setMsg(r && r.ok
-          ? '已检查（来源 ' + (r.source || '?') + '），变化 ' + (r.changes || 0) + ' 条'
-          : '检查失败：' + ((r && r.error) || ''));
+        if (!r || !r.ok) {
+          setMsg('检查失败：' + ((r && r.error) || ''));
+        } else if (r.pending) {
+          // 状态文件过期时插件已经把采集脚本拉起来了，这一轮本来就该空手回去
+          setMsg('状态文件过期，已在后台拉起采集，稍等一会儿再点一次');
+        } else {
+          setMsg('已检查（来源 ' + (r.source || '?') + '），变化 ' + (r.changes || 0) + ' 条');
+        }
       };
 
       const reset = async () => {

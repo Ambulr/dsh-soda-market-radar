@@ -792,7 +792,7 @@ class Radar {
           return;
         }
         const r = await this.pollNow(true);
-        this.sendJson(res, 200, { ok: r.ok, error: r.error || null, changes: (r.changes || []).length, source: this.lastSourceUsed });
+        this.sendJson(res, 200, { ok: r.ok, error: r.error || null, changes: (r.changes || []).length, pending: Boolean(r.pending), source: this.lastSourceUsed });
       },
     })));
     return () => {
