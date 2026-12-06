@@ -287,6 +287,10 @@ class Radar {
       if (want && !have) {
         installTask(this.cfg.collectScript);
         this.autostartState = 'installed';
+      } else if (want && have) {
+        // 任务已存在也重装一次：万一采集脚本路径改过，旧任务还指着老地方
+        installTask(this.cfg.collectScript);
+        this.autostartState = 'installed';
       } else if (!want && have) {
         removeTask();
         this.autostartState = 'removed';
@@ -460,7 +464,10 @@ class Radar {
       latest.log = (Array.isArray(latest.log) ? latest.log : [])
         .concat(taken.map((e) => ({ ...e, reportedBy: 'plugin', reportedAt: stamp })))
         .slice(-200);
-      fs.writeFileSync(file, JSON.stringify(latest, null, 2) + '\n', 'utf8');
+      // 原子写：radar-pull 可能同时在做 read-modify-write，别让它读到半截文件
+      const tmp = file + '.tmp';
+      fs.writeFileSync(tmp, JSON.stringify(latest, null, 2) + '\n', 'utf8');
+      fs.renameSync(tmp, file);
       return { ok: true, taken };
     } finally {
       try { fs.unlinkSync(lockFile); } catch {}
@@ -633,6 +640,7 @@ class Radar {
       fileAgeMin: this.fileAgeMin(),
       pendingCount: this.filePendingCount(),
       autostartState: this.autostartState || 'unknown',
+      repos: (() => { const d = this.fileDoc(); return d && d.repos ? d.repos : {}; })(),
       lastEventId: (() => { const d = this.fileDoc(); return d && typeof d.lastEventId === 'number' ? d.lastEventId : null; })(),
       logRecent: this.fileLogRecent(),
     };

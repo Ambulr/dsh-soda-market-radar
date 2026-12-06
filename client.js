@@ -518,6 +518,14 @@ window.__ModuleLoader__.load({
                       '#' + c.pr + ' ' + c.repo + '　' +
                       (c.kind === 'merged' ? '已合并' : c.kind === 'closed' ? '被关闭' : 'CI 挂了'))))
                 : null,
+              (st.repos && Object.keys(st.repos).length)
+                ? h('div', { className: 'dmr-mono', style: { marginTop: 6 } },
+                    Object.entries(st.repos).map(([name, r]) =>
+                      h('div', { key: name },
+                        name + '　' + (r.stars || 0) + ' stars　' +
+                        (r.openIssues || 0) + ' open issues' +
+                        (r.newestPR ? '　最新 PR #' + r.newestPR : ''))))
+                : null,
               watched.length
                 ? h('div', { className: 'dmr-mono', style: { marginTop: 6 } },
                     watched.map((w, i) => h('div', { key: i },
