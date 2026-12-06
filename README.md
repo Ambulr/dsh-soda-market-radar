@@ -2,57 +2,57 @@
 
 [中文](README.zh.md) · English
 
-A DeepSeek Harness (DSH) plugin that watches your GitHub pull requests and CI results, then wakes an idle session when something changes — so you stop refreshing the PR page.
+A DeepSeek Harness (DSH) plugin that watches the GitHub pull requests you care about, and wakes an idle session when one gets merged, closed, or its CI turns red — so you stop refreshing the PR page.
 
-No server, no webhook endpoint. The plugin runs inside DSH on your machine, polls the GitHub API on an interval you set, and uses `agent.followup()` to hand a short summary to a quiet session.
+Runs entirely on your machine: no server, no webhook endpoint, no account to create beyond a GitHub token.
 
 ## What it notices
 
-- a PR gets **merged**
-- a PR gets **closed** without merging
+- a PR is **merged**
+- a PR is **closed** without merging
 - CI flips to **failure**
-- (you choose which of these wake you up)
+
+Each of these can be switched on or off.
 
 ## Install
 
-```bash
-# from the DSH workspace
-dsh plugin install dsh-soda-market-radar
-```
+Add the bundle to your DSH profile, then restart DSH. After restart, open **Settings → 市场雷达** (Market Radar) to configure it graphically.
 
-Or add it to your profile as a bundle and restart DSH.
+## Configure (no JSON editing needed)
 
-## Configure
+The settings page gives you:
 
-Settings live in `~/.dsh/dsh-market-radar.json` (or in the bundle's `cordis.patch.yml` config):
+- **A watch list** — add a row per PR: repository (`owner/name`), PR number, optional note. Remove rows with one click.
+- **Polling interval** and an enable switch.
+- **Which changes should wake you.**
+- **GitHub token** — leave it empty and the plugin falls back to `GITHUB_TOKEN` or your local `git credential`; on a machine that already pushes to GitHub it usually just works. Read-only scope is enough.
+- A **"Check now"** button and a live panel showing each watched PR's current state and the last change it saw.
+
+Configuration is stored in `~/.dsh/dsh-market-radar.json` if you prefer to edit it by hand:
 
 ```json
 {
   "enabled": true,
   "intervalMin": 10,
   "watch": [
-    { "repo": "owner/name", "pr": 123, "what": "my feature" },
-    { "repo": "some-org/repo", "pr": 45 }
+    { "repo": "owner/name", "pr": 123, "what": "my feature" }
   ],
   "notifyOn": ["merged", "closed", "ci-failure"],
   "githubToken": ""
 }
 ```
 
-**Token**: leave `githubToken` empty and the plugin tries, in order, `GITHUB_TOKEN` from the environment, then `git credential fill` — if you have pushed to GitHub from this machine before, it usually just works. A read-only token is enough.
-
 ## How it works
 
-- On each tick it reads each watched PR plus its check-runs, and reduces them to `{state, merged, ci}`.
-- The previous state is compared with the current one; only a real transition (merged, closed, CI failure) produces a notification.
-- A notification goes to the most recently active **idle** session via the official `agent.followup()` channel. It never fabricates events or rewrites session logs.
-- State is kept in `~/.dsh/dsh-market-radar.state.json`.
+- On each tick the plugin reads every watched PR plus its check-runs, and reduces them to `{state, merged, ci}`.
+- The previous state is kept in `~/.dsh/dsh-market-radar.state.json`; only a real transition (merged / closed / CI failure) produces a notification.
+- A notification is delivered to the most recently active **idle** session through the official `agent.followup()` channel. It never fabricates events or rewrites session logs.
 
 ## Limits
 
-- **Your machine has to be running.** This is a local plugin; if the machine sleeps, so does the radar. If you need "watch while off", pair it with a scheduled job on a server that writes a status file — the plugin can be pointed at that too.
-- **PR-centric.** It watches specific PRs you list, not whole repositories. Repository-level events (new issues, releases, stars) are not implemented yet.
-- GitHub's unauthenticated rate limit is low; always configure a token if you watch more than a couple of PRs.
+- **Your machine has to be running.** This is a local plugin; if the machine sleeps, so does the radar.
+- **PR-centric.** It watches the specific PRs you list, not whole repositories. Repository-level events (new issues, releases, stars) are not implemented yet.
+- Always configure a token if you watch more than a couple of PRs — GitHub's unauthenticated rate limit is low.
 
 ## License
 
