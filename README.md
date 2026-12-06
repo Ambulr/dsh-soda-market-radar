@@ -142,6 +142,18 @@ The file must have this shape:
 
 MIT
 
+## Which plan should I use
+
+| | Plan 1 · local only | Plan 2 · cloud watches, read at session start | Plan 3 · cloud watches, also polls mid-session |
+|---|---|---|---|
+| Need your own server | no | yes | yes |
+| Keeps watching while the machine sleeps | no | **yes** | **yes** |
+| Interrupts you mid-session | yes | **no** | yes |
+| Kinds it can watch | merged / closed / CI | all | all |
+| Plugin needs a token | yes | no (the collector has it) | no (the collector has it) |
+| Best for | always-on machine, a few PRs | do not want interruptions | want to know immediately |
+| Autostart | unnecessary | recommended | recommended |
+
 ## FAQ
 
 **Not getting notifications?** Check in this order:
