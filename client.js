@@ -346,6 +346,16 @@ window.__ModuleLoader__.load({
                   h('br'),
                   '  "pending": [ { "id": 1, "repo": "owner/name", "pr": 123, "kind": "merged" } ], "log": [] }'))),
 
+            plan === 'local' ? null : h(Field, { label: '采集脚本（可选）' },
+              h('input', {
+                className: 'dmr-input dmr-mono',
+                placeholder: '留空 = 完全靠外部程序更新文件',
+                value: draft.collectScript || '', onChange: set('collectScript'),
+              }),
+              h(Note, null,
+                '填了就由插件在「文件过期」时自己跑一次（一个能把云端结果落盘的脚本，比如 node xxx.mjs）。',
+                ' 不填也行——那就完全由外部的定时任务负责更新，插件只读。')),
+
             plan === 'local' ? null : h(Field, { label: '文件过期阈值（分钟）' },
               h('input', {
                 className: 'dmr-num', type: 'number', min: 5, max: 1440,

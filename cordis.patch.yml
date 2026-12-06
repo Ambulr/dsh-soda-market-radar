@@ -10,6 +10,8 @@
         intervalMin: 10
         # file / both 模式：状态文件路径（采集端写出来的那个）
         stateFile: ''
+        # file / both 模式：过期时由插件自己跑的采集脚本（留空 = 完全靠外部定时任务）
+        collectScript: ''
         # file / both 模式：文件多久没更新算过期（分钟）
         staleMin: 60
         # file 模式下是否在会话进行中也轮询这个文件（关掉 = 只在开工时读一次）

@@ -23,7 +23,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 
 const DSH_HOME = process.env.DSH_HOME || path.join(os.homedir(), '.dsh');
 const CONFIG_FILE = path.join(DSH_HOME, 'dsh-market-radar.json');
@@ -39,6 +39,7 @@ const DEFAULTS = {
   intervalMin: 10,
   staleMin: 60,
   stateFile: '',
+  collectScript: '',
   pollInSession: true,
   watch: [],
   notifyOn: ['merged', 'closed', 'ci-failure'],
@@ -113,6 +114,7 @@ function publicConfig(cfg) {
     intervalMin: Number(cfg.intervalMin) || 10,
     staleMin: Number(cfg.staleMin) || 60,
     stateFile: String(cfg.stateFile || ''),
+    collectScript: String(cfg.collectScript || ''),
     pollInSession: cfg.pollInSession !== false,
     watch: Array.isArray(cfg.watch) ? cfg.watch : [],
     notifyOn: Array.isArray(cfg.notifyOn) ? cfg.notifyOn : DEFAULTS.notifyOn,
@@ -126,6 +128,7 @@ function normalize(patch, base) {
   if (patch.enabled !== undefined) next.enabled = Boolean(patch.enabled);
   if (patch.source !== undefined && ['local', 'file', 'both'].includes(patch.source)) next.source = patch.source;
   if (patch.stateFile !== undefined) next.stateFile = String(patch.stateFile);
+  if (patch.collectScript !== undefined) next.collectScript = String(patch.collectScript);
   if (patch.pollInSession !== undefined) next.pollInSession = Boolean(patch.pollInSession);
   if (patch.githubToken !== undefined) next.githubToken = String(patch.githubToken);
   if (patch.intervalMin !== undefined) {
@@ -179,6 +182,8 @@ class Radar {
     this.lastChanges = [];
     this.lastFireAt = null;
     this.lastSourceUsed = null;
+    this.collecting = false;
+    this.lastCollectAt = 0;
   }
 
   start() {
@@ -262,6 +267,28 @@ class Radar {
     }
   }
 
+  /** 异步跑一次外部采集脚本（wrangler 要 3–5 秒，绝不阻塞事件循环） */
+  kickCollect() {
+    if (this.collecting) return;
+    if (Date.now() - this.lastCollectAt < 60_000) return;   // 一分钟内只拉一次
+    this.collecting = true;
+    this.lastCollectAt = Date.now();
+    let child;
+    try {
+      child = spawn(process.execPath, [this.cfg.collectScript], { stdio: 'ignore', windowsHide: true });
+    } catch (err) {
+      this.collecting = false;
+      this.lastError = '触发采集失败：' + String(err?.message || err);
+      return;
+    }
+    const done = () => { this.collecting = false; };
+    child.on('close', done);
+    child.on('error', (err) => {
+      this.collecting = false;
+      this.lastError = '采集脚本出错：' + String(err?.message || err);
+    });
+  }
+
   /**
    * file 模式的核心：从状态文件的 pending 里取走待汇报条目。
    *
@@ -284,6 +311,11 @@ class Radar {
     const age = Date.now() - Date.parse(doc.pulledAt || 0);
     const staleMs = (this.cfg.staleMin || 60) * 60_000;
     if (!Number.isFinite(age) || age > staleMs) {
+      // 配了采集脚本就顺手拉一次（异步，不阻塞这一轮），下一轮再来读
+      if (this.cfg.collectScript) {
+        this.kickCollect();
+        return { ok: false, error: '状态文件过期，已触发一次采集，稍后自动重试' };
+      }
       return { ok: false, error: '状态文件过期（' + Math.round(age / 60000) + ' 分钟没更新）' };
     }
 
