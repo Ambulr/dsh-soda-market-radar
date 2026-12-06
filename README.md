@@ -16,7 +16,13 @@ Each of these can be switched on or off.
 
 ## Install
 
-Add the bundle to your DSH profile, then restart DSH. After restart, open **Settings → 市场雷达** (Market Radar) to configure it graphically.
+```bash
+dsh plugin install <this-directory>
+```
+
+Or use `plugin_manager install_bundle` to add it to the current profile. Restart DSH afterwards, then open **Settings → 市场雷达** (Market Radar).
+
+> `dsh plugin remove` has been known to wipe the profile's bundle list — back up `package.json` before uninstalling.
 
 ## Configure (no JSON editing needed)
 

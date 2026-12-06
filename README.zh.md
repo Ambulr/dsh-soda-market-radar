@@ -16,7 +16,13 @@
 
 ## 安装
 
-把 bundle 加进你的 DSH profile，重启 DSH。重启后打开 **设置 → 市场雷达**，图形化配置。
+```bash
+dsh plugin install <本目录>
+```
+
+或者用 `plugin_manager install_bundle` 装进当前 profile。装完重启 DSH，打开 **设置 → 市场雷达**。
+
+> `dsh plugin remove` 会清空 profile 的 bundles 列表（历史事故），卸之前先备份 `package.json`。
 
 ## 配置（不用手改 JSON）
 
