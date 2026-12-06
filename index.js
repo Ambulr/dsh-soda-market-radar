@@ -183,15 +183,26 @@ class Radar {
 
   start() {
     this.resetTimer();
-    this.pollNow().catch(() => {});
+    if (this.shouldTick()) this.pollNow().catch(() => {});
     return () => {
       if (this.timer) clearInterval(this.timer);
       this.timer = null;
     };
   }
 
+  /** 这个模式下插件到底要不要自己定时跑 */
+  shouldTick() {
+    if (!this.cfg.enabled) return false;
+    const source = this.cfg.source || 'local';
+    // 方案二：只有 market-watch 在开工时读，插件不轮询
+    if (source !== 'local' && this.cfg.pollInSession === false) return false;
+    return true;
+  }
+
   resetTimer() {
     if (this.timer) clearInterval(this.timer);
+    this.timer = null;
+    if (!this.shouldTick()) return;   // 不需要跑就干脆不挂定时器
     this.timer = setInterval(() => {
       this.pollNow().catch((err) => {
         this.lastError = String(err?.message || err);
@@ -618,7 +629,15 @@ class Radar {
       this.sendJson(res, 200, { ok: true, config: publicConfig(this.cfg) });
       return;
     }
+    const prevSource = this.cfg.source;
     this.cfg = normalize(body.patch || body, this.cfg);
+    if (prevSource !== this.cfg.source) {
+      // 换了采集来源：本地比对的基线作废，重新建立，免得跨模式比出假变化
+      this.prev = { prs: {}, lastPollAt: null };
+      writeJson(STATE_FILE, this.prev);
+      this.lastChanges = [];
+      this.lastError = null;
+    }
     writeJson(CONFIG_FILE, publicConfig(this.cfg));
     this.resetTimer();
     this.sendJson(res, 200, { ok: true, config: publicConfig(this.cfg) });
