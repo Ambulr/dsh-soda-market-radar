@@ -107,7 +107,12 @@ function describeEvent(c, type) {
     case 'inline-comment': return (c.n ? '有 ' + c.n + ' 条行内批注' : '有新行内批注');
     case 'labels': return '标签变了';
     case 'push': return '推了新提交';
-    case 'star': return 'star ' + (c.from || 0) + ' → ' + (c.to || 0);
+    case 'star': {
+      const parts = ['star 新增 ' + (c.diff || 1) + ' 个'];
+      if (c.weekTotal) parts.push('本周累计 ' + c.weekTotal);
+      if (c.todayStars) parts.push('今天 ' + c.todayStars);
+      return parts.join('，') + '（现在 ' + (c.to || 0) + '）';
+    }
     case 'issue': return '新 issue' + (c.title ? '：' + c.title : '');
     case 'new-pr': return '新 PR' + (c.title ? '：' + c.title : '');
     default: return type || '有变化';
