@@ -48,6 +48,20 @@ Configuration is stored in `~/.dsh/dsh-market-radar.json` if you prefer to edit 
 - The previous state is kept in `~/.dsh/dsh-market-radar.state.json`; only a real transition (merged / closed / CI failure) produces a notification.
 - A notification is delivered to the most recently active **idle** session through the official `agent.followup()` channel. It never fabricates events or rewrites session logs.
 
+## Three ways to run it
+
+Same code, pick what fits your machine:
+
+| Mode | Good for | What it does |
+|---|---|---|
+| **Local polling** (default) | Machines that stay awake | The plugin polls GitHub itself and wakes you on changes |
+| **Cloud + read on session start** | Not wanting to be interrupted mid-conversation | A cloud collector watches 24/7 and writes a state file; each session start reads it and reports what is owed |
+| **Cloud + read on start + in-session polling** | Wanting to hear about changes promptly | On top of the previous mode, the plugin also watches the state file during a session and wakes you |
+
+The latter two need a collector of your own (e.g. a Worker on Cloudflare that drains results to disk). Pick the mode in the settings page; the underlying flags are hidden.
+
+**Nothing is reported twice**: a change is produced once by the collector and enters the `pending` queue; the session-start reminder and the in-session plugin race to consume it, and consumed items move to `log` (with `reportedBy` / `reportedAt`) as an archive.
+
 ## Advanced: read from an external collector
 
 By default the plugin queries GitHub itself (`local` mode). If your machine sleeps a lot and you would rather have something always-on do the watching, point `source` at a state file:

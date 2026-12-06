@@ -200,16 +200,23 @@ class Radar {
     if (this.timer.unref) this.timer.unref();
   }
 
-  /** 查一轮：返回本次的变化 */
-  async pollNow() {
+  /** 查一轮：返回本次的变化。force=true 用于设置页的「现在查一次」（没有空闲会话也照查照消费）。 */
+  async pollNow(force = false) {
     if (!this.cfg.enabled || this.busy) return { ok: true, changes: [] };
     this.markActivity();
     this.busy = true;
     try {
       const source = this.cfg.source || 'local';
       // 方案 2：只让 market-watch 在开工时读，插件不在会话里轮询这个文件
-      if (source !== 'local' && this.cfg.pollInSession === false) {
+      if (source !== 'local' && this.cfg.pollInSession === false && !force) {
         return { ok: true, changes: [] };
+      }
+
+      // 没有空闲会话就别动队列：变化留在 pending 里等下次。
+      // 反过来（先消费再找目标）会在「摘掉了但没人听见」时把它永久丢掉。
+      const target = this.pickTarget();
+      if (!target && !force) {
+        return { ok: true, changes: [], skipped: '没有空闲会话，变化留在队列里' };
       }
 
       // file / both：读外部采集器写好的待汇报队列，谁先看到谁消费
@@ -219,7 +226,7 @@ class Radar {
           this.lastSourceUsed = 'file';
           this.lastError = r.error || null;
           this.lastChanges = r.taken;
-          if (r.taken.length) this.notify(r.taken);
+          if (r.taken.length) this.notify(r.taken, target);
           return { ok: true, changes: r.taken };
         }
         if (source === 'file') {
@@ -237,7 +244,7 @@ class Radar {
       writeJson(STATE_FILE, this.prev);
       this.lastError = null;
       this.lastChanges = changes;
-      if (changes.length) this.notify(changes);
+      if (changes.length) this.notify(changes, target);
       return { ok: true, changes };
     } finally {
       this.busy = false;
@@ -424,9 +431,9 @@ class Radar {
     return idle[0];
   }
 
-  notify(changes) {
-    const target = this.pickTarget();
-    if (!target) return;
+  notify(changes, targetArg) {
+    const target = targetArg || this.pickTarget();
+    if (!target) return false;
     const lines = changes.map((c) => {
       const kind =
         c.kind === 'merged' ? '已合并'
@@ -468,7 +475,30 @@ class Radar {
       lastError: this.lastError,
       watched,
       fileAgeMin: this.fileAgeMin(),
+      pendingCount: this.filePendingCount(),
+      logRecent: this.fileLogRecent(),
     };
+  }
+
+  /** 状态文件里还欠着几条没报 */
+  filePendingCount() {
+    const doc = this.fileDoc();
+    return doc && Array.isArray(doc.pending) ? doc.pending.length : null;
+  }
+
+  /** 状态文件里最近报过的几条（log 存档的尾巴） */
+  fileLogRecent() {
+    const doc = this.fileDoc();
+    return doc && Array.isArray(doc.log) ? doc.log.slice(-5) : [];
+  }
+
+  fileDoc() {
+    if (!this.cfg.stateFile) return null;
+    try {
+      return JSON.parse(fs.readFileSync(this.cfg.stateFile, 'utf8'));
+    } catch {
+      return null;
+    }
   }
 
   fileAgeMin() {
@@ -555,7 +585,7 @@ class Radar {
           this.sendJson(res, 405, { ok: false, error: 'method not allowed' });
           return;
         }
-        const r = await this.pollNow();
+        const r = await this.pollNow(true);
         this.sendJson(res, 200, { ok: r.ok, error: r.error || null, changes: (r.changes || []).length, source: this.lastSourceUsed });
       },
     })));

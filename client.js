@@ -234,6 +234,12 @@ window.__ModuleLoader__.load({
       };
 
       const save = async () => {
+        const bad = draft.watch.find((w) =>
+          !/^[\w.-]+\/[\w.-]+$/.test(String(w.repo || '')) || String(w.pr || '').trim() === '');
+        if (bad) {
+          setMsg('还有一行没填完整：仓库要 owner/name，PR 号要数字');
+          return;
+        }
         try {
           const r = await post('/config', { patch: draft });
           setMsg(r.ok ? '已保存' : '保存失败：' + (r.error || ''));
@@ -413,8 +419,20 @@ window.__ModuleLoader__.load({
               (source === 'file' || source === 'both')
                 ? h('div', null, '状态文件：', st.fileAgeMin === null ? '读不到或没配' : st.fileAgeMin + ' 分钟前更新')
                 : null,
+              (st.pendingCount !== null && st.pendingCount !== undefined)
+                ? h('div', null, '待汇报：', st.pendingCount > 0
+                    ? h('span', { className: 'dmr-warn' }, st.pendingCount + ' 条（等人空闲了就叫）')
+                    : h('span', null, '0 条（都报过了）'))
+                : null,
               st.lastFireAt ? h('div', null, '上次叫醒：', new Date(st.lastFireAt).toLocaleString()) : null,
               st.lastError ? h('div', { className: 'dmr-warn' }, '出错：' + st.lastError) : null,
+              (st.logRecent && st.logRecent.length)
+                ? h('div', null, '最近报过：',
+                    st.logRecent.map((e, i) => h('div', { key: i, className: 'dmr-mono' },
+                      '#' + e.pr + ' ' + (e.repo || '') + '　' +
+                      (e.kind === 'merged' ? '已合并' : e.kind === 'closed' ? '被关闭' : 'CI 挂了') +
+                      '　' + (e.reportedBy || '?') + ' @ ' + String(e.reportedAt || '').slice(11, 16))))
+                : null,
               changes.length
                 ? h('div', null, '最近的变化：',
                     changes.map((c, i) => h('div', { key: i, className: 'dmr-mono' },
