@@ -47,7 +47,9 @@ const DEFAULTS = {
 };
 
 export function apply(ctx, config) {
-  const cfg = { ...DEFAULTS, ...readJson(CONFIG_FILE, {}), ...(config || {}) };
+  // 优先级：内置默认 < DSH 下发的（cordis.patch.yml 里的）< 用户配置文件。
+  // 用户文件必须最后合并 —— 否则 patch 里的空默认值（watch: []）会把用户填的列表盖掉。
+  const cfg = { ...DEFAULTS, ...(config || {}), ...readJson(CONFIG_FILE, {}) };
   const radar = new Radar(ctx, cfg);
   ctx.effect(() => {
     const stopLoop = radar.start();

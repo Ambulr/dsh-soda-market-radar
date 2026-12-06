@@ -400,9 +400,12 @@ window.__ModuleLoader__.load({
           /* ---- 凭据 ---- */
           h('div', { className: 'dmr-sec' },
             h('div', { className: 'dmr-sec-title' }, '④ GitHub 凭据'),
-            h('div', { className: 'dmr-sec-sub' }, 'local 模式要读 GitHub 的公开信息，带个 token 才不容易被限流。'),
+            h('div', { className: 'dmr-sec-sub' },
+              plan === 'local'
+                ? 'local 方案由插件自己读 GitHub，带个 token 才不容易被限流。'
+                : '当前方案由云端采集器去读 GitHub，插件不直接访问 —— token 留给采集器那边处理，这里不用填。'),
 
-            h(Field, { label: 'Token' },
+            plan === 'local' ? h(Field, { label: 'Token' },
               h('input', {
                 className: 'dmr-input', type: 'password',
                 placeholder: 'ghp_… 或 github_pat_…（留空则用 GITHUB_TOKEN / git 凭据）',
@@ -411,7 +414,8 @@ window.__ModuleLoader__.load({
               h(Note, null,
                 h('div', null, h('b', null, '怎么弄：'), ' GitHub → Settings → Developer settings → Personal access tokens → 生成一个，'),
                 h('div', null, '权限只要 ', h('code', null, 'repo'), ' 的只读（公开仓库甚至可以不勾）就够，只用来读 PR 和 CI 状态。'),
-                h('div', null, '留空会依次尝试：环境变量 ', h('code', null, 'GITHUB_TOKEN'), ' → 本机 git 凭据（这台机器往 GitHub 推过东西的话通常直接能用）。')))),
+                h('div', null, '留空会依次尝试：环境变量 ', h('code', null, 'GITHUB_TOKEN'), ' → 本机 git 凭据（这台机器往 GitHub 推过东西的话通常直接能用）。')))
+              : h('div', { className: 'dmr-hint' }, '切到「方案一 · 纯本地轮询」时，这里会出现 token 输入框。')),
 
           /* ---- 操作 ---- */
           h('div', { className: 'dmr-actions' },
