@@ -20,10 +20,11 @@
         # 在 设置 → 市场雷达 里图形化编辑更省事，下面这行是格式示例，去掉前面的 # 就能用：
         # watch: [{ repo: 'owner/name', pr: 21330, what: '我的功能' }]
         watch: []
-        # 哪些变化要提醒：merged / closed / ci-failure
-        notifyOn:
-          - merged
-          - closed
-          - ci-failure
+        # 哪些变化要提醒。这里故意不写 —— 不写就是全部 11 类都开：
+        # merged / closed / ci-failure / comment / review / inline-comment /
+        # labels / push / new-pr / star / issue
+        # 想少收几类就在 设置 → 市场雷达 → 什么时候叫我 里改，别在这里写死，
+        # 否则以后插件加了新类型，这份旧配置会把它们挡掉
+        # notifyOn: [merged, closed]
         # GitHub token；留空则用环境变量 GITHUB_TOKEN 或本机 git 凭据
         githubToken: ''
