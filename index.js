@@ -145,8 +145,25 @@ function taskInstalled() {
   }
 }
 
+/** 找真正的 node：Electron 主进程里 process.execPath 是应用本身，拿它当解释器会再拉起一个 DSH */
+function nodeExecutable() {
+  if (!process.versions.electron) return process.execPath;   // 纯 node 环境直接用
+  const candidates = [
+    // DSH 自带的运行时（安装目录旁边）
+    path.join(path.dirname(process.execPath), 'resources', 'runtime', 'primary-runtime', 'dependencies', 'node', 'bin', 'node.exe'),
+  ];
+  for (const c of candidates) {
+    try { if (fs.existsSync(c)) return c; } catch {}
+  }
+  // 找不到就把 ELECTRON_RUN_AS_NODE 交给命令自己设（wrapper 里处理）
+  return null;
+}
+
 function installTask(script) {
-  const tr = '"' + process.execPath + '" "' + script + '"';
+  const node = nodeExecutable();
+  const tr = node
+    ? '"' + node + '" "' + script + '"'
+    : 'cmd /c set ELECTRON_RUN_AS_NODE=1&&"' + process.execPath + '" "' + script + '"';
   execFileSync('schtasks.exe', ['/Create', '/TN', TASK_NAME, '/TR', tr, '/SC', 'MINUTE', '/MO', '30', '/RL', 'LIMITED', '/F'], {
     stdio: 'ignore',
     timeout: 30_000,
