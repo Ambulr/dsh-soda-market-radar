@@ -427,15 +427,19 @@ class Radar {
     const pending = Array.isArray(doc.pending) ? doc.pending : [];
     if (!pending.length) return { ok: true, taken: [] };
 
-    // 抢锁，抢不到这轮就让给对方
-    const lockFile = file + '.consume.lock';
+    // 抢状态文件锁：radar-pull 也在写同一个文件，各写各的锁会互相覆盖
+    const lockFile = file + '.lock';
+    let locked = false;
     try {
       try {
         const lt = JSON.parse(fs.readFileSync(lockFile, 'utf8'));
         if (Date.now() - Number(lt.at || 0) < 30_000) return { ok: true, taken: [] };
       } catch {}
       fs.writeFileSync(lockFile, JSON.stringify({ at: Date.now(), by: 'plugin' }), 'utf8');
+      locked = true;
     } catch {}
+
+    if (!locked) return { ok: true, taken: [] };
 
     try {
       // 抢到锁后再读一次，避免读到别人刚写回的新内容
