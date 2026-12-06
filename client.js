@@ -541,6 +541,11 @@ window.__ModuleLoader__.load({
                       ? h('div', { className: 'dmr-hint' }, '……还有 ' + (Object.keys(st.repos).length - 5) + ' 个仓库')
                       : null)
                 : null,
+              (st.logTail && st.logTail.length)
+                ? h('div', { className: 'dmr-hint', style: { marginTop: 6 } },
+                    '最近采集记录：',
+                    st.logTail.map((l, i) => h('div', { key: i, className: 'dmr-mono' }, l)))
+                : null,
               watched.length
                 ? h('div', { className: 'dmr-mono', style: { marginTop: 6 } },
                     watched.map((w, i) => h('div', { key: i },

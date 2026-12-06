@@ -670,6 +670,13 @@ class Radar {
       fileAgeMin: this.fileAgeMin(),
       pendingCount: this.filePendingCount(),
       autostartState: this.autostartState || 'unknown',
+      logTail: (() => {
+        try {
+          const f = this.cfg.stateFile ? this.cfg.stateFile + '.log' : '';
+          if (!f || !fs.existsSync(f)) return [];
+          return fs.readFileSync(f, 'utf8').split('\n').filter(Boolean).slice(-3);
+        } catch { return []; }
+      })(),
       repos: (() => { const d = this.fileDoc(); return d && d.repos ? d.repos : {}; })(),
       lastEventId: (() => { const d = this.fileDoc(); return d && typeof d.lastEventId === 'number' ? d.lastEventId : null; })(),
       logRecent: this.fileLogRecent(),
