@@ -1,6 +1,6 @@
 {
   "name": "dsh-soda-market-radar",
-  "version": "0.5.6",
+  "version": "0.5.7",
   "description": "Watch GitHub pull requests and CI results from inside DeepSeek Harness; wake an idle session when something changes. 在 DeepSeek Harness 里盯 GitHub 的 PR 与 CI，有变化就唤醒空闲会话。",
   "type": "module",
   "main": "index.js",
@@ -18,7 +18,8 @@
     "locale/*.json",
     "README.md",
     "README.zh.md",
-    "LICENSE"
+    "LICENSE",
+    "CHANGELOG.md"
   ],
   "dsh": {
     "bundle": {
