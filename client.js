@@ -526,7 +526,7 @@ window.__ModuleLoader__.load({
                       .map(([name, r]) =>
                       h('div', { key: name },
                         name + '　' + (r.stars || 0) + ' stars' +
-                        (r.weekTotal ? '（本周 +' + r.weekTotal + '）' : '') + '　' +
+                        (r.weekTotal > 0 ? '（本周 +' + r.weekTotal + '）' : '') + '　' +
                         (r.openIssues || 0) + ' open issues' +
                         (r.newestPR ? '　最新 PR #' + r.newestPR : ''))),
                     Object.keys(st.repos).length > 5
