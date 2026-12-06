@@ -40,14 +40,14 @@ window.__ModuleLoader__.load({
         items: [
           { id: 'labels', label: '标签变了', note: '比如从「待审」变成「通过」—— 市场收录流程就靠这个' },
           { id: 'push', label: '推了新提交', note: '分支上又有新 commit，说明对方在改' },
+          { id: 'new-pr', label: '新 PR', note: '只报跟你有关的：标题或作者里带 dsh-soda- / soda- / Ambulr 的。市场里天天有人提新插件，全报会吵死' },
         ],
       },
       {
         title: '仓库级（要在云端配置里开了对应仓库才有）',
         items: [
           { id: 'star', label: 'star 变化', note: '带阈值，默认差 5 才报，星星一动不至于吵' },
-          { id: 'issue', label: '新 issue', note: '仓库里有人开了新 issue' },
-          { id: 'new-pr', label: '新 PR', note: '市场里有人提了新插件' },
+          { id: 'issue', label: '新 issue', note: '同样按关键字过滤，只报提到你插件的' },
         ],
       },
     ];
