@@ -46,7 +46,7 @@ window.__ModuleLoader__.load({
       {
         title: '你自己的仓库',
         items: [
-          { id: 'star', label: 'star 变化', note: '盯的是你自己的仓库（dsh-soda-* 那些），不是市场仓库；差 1 个就报' },
+          { id: 'star', label: 'star 变化', note: '盯的是你自己的仓库（dsh-soda-* 那些），不是市场仓库。按百分比算：涨 5% 才报，小仓库至少差 1 个也报' },
           { id: 'issue', label: '新 issue', note: '同样按关键字过滤，只报提到你插件的' },
         ],
       },
