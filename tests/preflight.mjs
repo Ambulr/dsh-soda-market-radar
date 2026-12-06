@@ -187,6 +187,23 @@ const CASES = [
     },
   },
   {
+    title: '跑完要留一行日志（后台静默跑的，事后得能查）',
+    run() {
+      reset()
+      putMock('state', { prs: {}, repos: {}, at: new Date().toISOString(), nextId: 1 })
+      putMock('events', [{ id: 1, type: 'merged', repo: 'a/b', pr: 1, at: new Date().toISOString() }])
+      const r = runPull()
+      const logFile = out() + '.log'
+      const ok = existsSync(logFile)
+      check('生成了日志文件', ok, logFile)
+      if (ok) {
+        const text = readFileSync(logFile, 'utf8')
+        check('日志里有内容', text.trim().length > 0, text.slice(0, 60))
+        check('日志带 ISO 时间戳', /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(text))
+      }
+    },
+  },
+  {
     title: '云端报错（token 失效）要能传到本地',
     run() {
       reset()
