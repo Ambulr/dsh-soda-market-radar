@@ -520,7 +520,10 @@ window.__ModuleLoader__.load({
                 : null,
               (st.repos && Object.keys(st.repos).length)
                 ? h('div', { className: 'dmr-mono', style: { marginTop: 6 } },
-                    Object.entries(st.repos).slice(0, 5).map(([name, r]) =>
+                    Object.entries(st.repos)
+                      .sort((a, b) => (Number(b[1].weekTotal) || 0) - (Number(a[1].weekTotal) || 0))
+                      .slice(0, 5)
+                      .map(([name, r]) =>
                       h('div', { key: name },
                         name + '　' + (r.stars || 0) + ' stars' +
                         (r.weekTotal ? '（本周 +' + r.weekTotal + '）' : '') + '　' +
