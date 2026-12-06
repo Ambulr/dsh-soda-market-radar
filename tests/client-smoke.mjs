@@ -271,6 +271,7 @@ async function main() {
     const text3 = textOf(t3).join(' ')
     check('方案一下出现 token 输入框', findInputs(t3).some((p) => p.type === 'password'))
     check('方案一下不再要求状态文件', !text3.includes('状态文件路径'))
+    check('方案一下云端专属组被标出来', text3.includes('方案一不支持'))
   } catch (e) {
     check('切方案一渲染不抛错', false, e.message)
   }

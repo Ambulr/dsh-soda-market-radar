@@ -29,6 +29,7 @@ window.__ModuleLoader__.load({
       },
       {
         title: 'PR 讨论',
+        requiresCloud: true,
         items: [
           { id: 'comment', label: '新评论', note: '对话区有人说话 —— 包括你自己的回复' },
           { id: 'review', label: '新 review', note: '有人点了通过 / 要求修改' },
@@ -37,6 +38,7 @@ window.__ModuleLoader__.load({
       },
       {
         title: 'PR 其他动静',
+        requiresCloud: true,
         items: [
           { id: 'labels', label: '标签变了', note: '比如从「待审」变成「通过」—— 市场收录流程就靠这个' },
           { id: 'push', label: '推了新提交', note: '分支上又有新 commit，说明对方在改' },
@@ -45,6 +47,7 @@ window.__ModuleLoader__.load({
       },
       {
         title: '你自己的仓库',
+        requiresCloud: true,
         items: [
           { id: 'star', label: 'star 变化', note: '盯的是你自己的仓库（dsh-soda-* 那些），不是市场仓库。按百分比算：涨 5% 才报，小仓库至少差 1 个也报' },
           { id: 'issue', label: '新 issue', note: '同样按关键字过滤，只报提到你插件的' },
@@ -439,16 +442,21 @@ window.__ModuleLoader__.load({
 
             h(Field, { label: '提醒这些变化' },
               h('div', null,
-                KIND_GROUPS.map((g) => h('div', { key: g.title },
-                  h('div', { className: 'dmr-group-title' }, g.title),
+                KIND_GROUPS.map((g) => {
+                  const cloudOnly = plan === 'local' && g.requiresCloud;
+                  return h('div', { key: g.title },
+                  h('div', { className: 'dmr-group-title' }, g.title + (cloudOnly ? '（方案一不支持）' : '')),
                   g.items.map((k) => h('div', { key: k.id, className: 'dmr-kind' },
                     h('label', { className: 'dmr-switch' },
                       h('input', {
                         type: 'checkbox', checked: (draft.notifyOn || []).includes(k.id),
+                        disabled: cloudOnly,
                         onChange: () => toggleKind(k.id),
                       }),
                       h('span', null, k.label)),
-                    h(Note, null, k.note))))))),
+                    h(Note, null, k.note)))
+                  );
+                }))),
 
           /* ---- 凭据 ---- */
           h('div', { className: 'dmr-sec' },

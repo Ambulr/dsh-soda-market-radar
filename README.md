@@ -24,6 +24,8 @@ Runs entirely on your machine: no server, no webhook endpoint, no account to cre
 
 Each category can be switched off independently.
 
+> ⚠️ **This full list needs the cloud collector.** "Plan 1 · plain local polling" keeps the plugin dependency-free and therefore only watches **merged / closed / CI failure**; comments, reviews, labels, stars and issues require the cloud collector (plans 2 and 3).
+
 ## Install
 
 ```bash
