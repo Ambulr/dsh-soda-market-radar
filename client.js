@@ -520,11 +520,14 @@ window.__ModuleLoader__.load({
                 : null,
               (st.repos && Object.keys(st.repos).length)
                 ? h('div', { className: 'dmr-mono', style: { marginTop: 6 } },
-                    Object.entries(st.repos).map(([name, r]) =>
+                    Object.entries(st.repos).slice(0, 5).map(([name, r]) =>
                       h('div', { key: name },
                         name + '　' + (r.stars || 0) + ' stars　' +
                         (r.openIssues || 0) + ' open issues' +
-                        (r.newestPR ? '　最新 PR #' + r.newestPR : ''))))
+                        (r.newestPR ? '　最新 PR #' + r.newestPR : ''))),
+                    Object.keys(st.repos).length > 5
+                      ? h('div', { className: 'dmr-hint' }, '……还有 ' + (Object.keys(st.repos).length - 5) + ' 个仓库')
+                      : null)
                 : null,
               watched.length
                 ? h('div', { className: 'dmr-mono', style: { marginTop: 6 } },
