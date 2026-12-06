@@ -1,11 +1,19 @@
-﻿- insert:
+- insert:
     - id: dsh-soda-market-radar
       name: dsh-soda-market-radar
       config:
         # 总开关
         enabled: true
-        # 轮询间隔（分钟）
+        # 采集来源：local（插件自己查 GitHub）/ file（读外部采集器的状态文件）/ both
+        source: local
+        # 轮询间隔（分钟）。盯的 PR 多就调大，避免撞 GitHub 限流
         intervalMin: 10
+        # file / both 模式：状态文件路径（采集端写出来的那个）
+        stateFile: ''
+        # file / both 模式：文件多久没更新算过期（分钟）
+        staleMin: 60
+        # file 模式下是否在会话进行中也轮询这个文件（关掉 = 只在开工时读一次）
+        pollInSession: true
         # 要盯的 PR：[{ repo: owner/name, pr: 123, what: 可选说明 }]
         # 也可以在 设置 → 市场雷达 里图形化编辑
         watch: []

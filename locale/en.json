@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Market Radar",
+    "description": "Watches the GitHub pull requests you care about and wakes an idle session when one is merged, closed, or its CI turns red. Three modes (local polling / cloud + read on session start / cloud + in-session polling); the same change is never reported twice."
+  }
+}
