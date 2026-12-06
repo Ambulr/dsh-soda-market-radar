@@ -415,7 +415,10 @@ class Radar {
     } catch {
       return { ok: false, error: '读不到状态文件：' + file };
     }
-    if (doc.error) return { ok: false, error: '采集端报错：' + doc.error };
+    if (doc.error) {
+      // 记下来但不拦着装：队列里的条目是之前成功时拉到的，照样该报
+      this.lastError = '采集端报错：' + doc.error;
+    }
 
     const age = Date.now() - Date.parse(doc.pulledAt || 0);
     const staleMs = (this.cfg.staleMin || 60) * 60_000;
@@ -423,7 +426,8 @@ class Radar {
       // 配了采集脚本就顺手拉一次（异步，不阻塞这一轮），下一轮再来读
       if (this.cfg.collectScript) {
         this.kickCollect();
-        return { ok: false, error: '状态文件过期，已触发一次采集，稍后自动重试' };
+        // 不是失败：已经去拉了，这一轮空手回去，下一轮再来
+        return { ok: true, taken: [], pending: true, note: '状态文件过期，已触发一次采集' };
       }
       return { ok: false, error: '状态文件过期（' + Math.round(age / 60000) + ' 分钟没更新）' };
     }
