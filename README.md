@@ -16,11 +16,11 @@ Runs entirely on your machine: no server, no webhook endpoint, no account to cre
 - **labels changed**
 - **new commits pushed**
 
-**Whole repositories** (optional):
+**Your own repositories** (optional):
 
-- **star count changes** (thresholded — 5 by default, so a trickle of stars is not noise)
-- **new issues**
-- **new pull requests**
+- **star count changes** — by percentage: 5% is the trigger; small repos (under 20 stars) treat a single new star as news
+- **new issues** — filtered by keyword, so only ones that mention your repo get through
+- **new pull requests** — same keyword filter; a big repository would otherwise bury you
 
 Each category can be switched off independently.
 
