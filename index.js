@@ -437,9 +437,12 @@ class Radar {
     } catch {
       return { ok: false, error: '读不到状态文件：' + file };
     }
+    let cloudError = null;
     if (doc.error) {
-      // 记下来但不拦着装：队列里的条目是之前成功时拉到的，照样该报
-      this.lastError = '采集端报错：' + doc.error;
+      // 记下来但不拦着装：队列里的条目是之前成功时拉到的，照样该报。
+      // 同时要放进返回值 —— 调用方会用 r.error 覆盖 this.lastError，只写字段等于白写。
+      cloudError = '采集端报错：' + doc.error;
+      this.lastError = cloudError;
     }
 
     const age = Date.now() - Date.parse(doc.pulledAt || 0);
@@ -455,7 +458,7 @@ class Radar {
     }
 
     const pending = Array.isArray(doc.pending) ? doc.pending : [];
-    if (!pending.length) return { ok: true, taken: [] };
+    if (!pending.length) return { ok: true, taken: [], error: cloudError };
 
     // 抢状态文件锁：radar-pull 也在写同一个文件，各写各的锁会互相覆盖
     const lockFile = file + '.lock';
@@ -498,7 +501,7 @@ class Radar {
       const tmp = file + '.tmp';
       fs.writeFileSync(tmp, JSON.stringify(latest, null, 2) + '\n', 'utf8');
       fs.renameSync(tmp, file);
-      return { ok: true, taken };
+      return { ok: true, taken, error: cloudError };
     } finally {
       try { fs.unlinkSync(lockFile); } catch {}
     }
