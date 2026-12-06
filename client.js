@@ -17,11 +17,41 @@ window.__ModuleLoader__.load({
     const React = require('react');
     const h = React.createElement;
     const BASE = '/dsh-market-radar';
-    const KINDS = [
-      { id: 'merged', label: 'PR 被合并', note: '代码合进主分支了，通常是「事情办完了」那一下' },
-      { id: 'closed', label: 'PR 被关闭', note: '没合并就关了：可能被拒、可能被合并进别的分支' },
-      { id: 'ci-failure', label: 'CI 挂了', note: '自动检查从通过变成失败，通常是要你去修' },
+    // 提醒类型的开关，按组展示：每组一条说明，组内一条一个
+    const KIND_GROUPS = [
+      {
+        title: 'PR 状态',
+        items: [
+          { id: 'merged', label: '被合并', note: '代码合进主分支了，通常是「事情办完了」那一下' },
+          { id: 'closed', label: '被关闭', note: '没合并就关了：可能被拒、也可能合进了别的分支' },
+          { id: 'ci-failure', label: 'CI 挂了', note: '自动检查从通过变成失败，通常是要你去修' },
+        ],
+      },
+      {
+        title: 'PR 讨论',
+        items: [
+          { id: 'comment', label: '新评论', note: '对话区有人说话 —— 包括你自己的回复' },
+          { id: 'review', label: '新 review', note: '有人点了通过 / 要求修改' },
+          { id: 'inline-comment', label: '行内批注', note: '在代码某一行上提的意见' },
+        ],
+      },
+      {
+        title: 'PR 其他动静',
+        items: [
+          { id: 'labels', label: '标签变了', note: '比如从「待审」变成「通过」—— 市场收录流程就靠这个' },
+          { id: 'push', label: '推了新提交', note: '分支上又有新 commit，说明对方在改' },
+        ],
+      },
+      {
+        title: '仓库级（要在云端配置里开了对应仓库才有）',
+        items: [
+          { id: 'star', label: 'star 变化', note: '带阈值，默认差 5 才报，星星一动不至于吵' },
+          { id: 'issue', label: '新 issue', note: '仓库里有人开了新 issue' },
+          { id: 'new-pr', label: '新 PR', note: '市场里有人提了新插件' },
+        ],
+      },
     ];
+    const KINDS = KIND_GROUPS.reduce((acc, g) => acc.concat(g.items), []);
 
     // 三套方案的文案。界面上只让人选这个，底下的 source / pollInSession 两个参数不暴露。
     const PLANS = [
@@ -85,7 +115,9 @@ window.__ModuleLoader__.load({
       'font-size:12px;line-height:1.9;background:var(--dsw-alias-bg-layer-1);}',
       '.dmr-chip{display:inline-block;padding:1px 7px;border-radius:9px;font-size:11px;',
       'border:1px solid var(--dsw-alias-border-l1);margin-left:6px;}',
-      '.dmr-kind{display:flex;flex-direction:column;gap:2px;margin-bottom:10px;}',
+      '.dmr-kind{display:flex;flex-direction:column;gap:2px;margin-bottom:8px;}',
+      '.dmr-group-title{font-size:11.5px;font-weight:600;color:var(--dsw-alias-label-secondary);',
+      'margin:10px 0 6px;letter-spacing:.02em;}',
       '.dmr-guide{font-size:12px;line-height:1.7;color:var(--dsw-alias-label-secondary);}',
       '.dmr-guide ol{margin:4px 0 0 18px;padding:0;}',
       '.dmr-guide li{margin:2px 0;}',
@@ -388,14 +420,16 @@ window.__ModuleLoader__.load({
 
             h(Field, { label: '提醒这些变化' },
               h('div', null,
-                KINDS.map((k) => h('div', { key: k.id, className: 'dmr-kind' },
-                  h('label', { className: 'dmr-switch' },
-                    h('input', {
-                      type: 'checkbox', checked: (draft.notifyOn || []).includes(k.id),
-                      onChange: () => toggleKind(k.id),
-                    }),
-                    h('span', null, k.label)),
-                  h(Note, null, k.note))))),
+                KIND_GROUPS.map((g) => h('div', { key: g.title },
+                  h('div', { className: 'dmr-group-title' }, g.title),
+                  g.items.map((k) => h('div', { key: k.id, className: 'dmr-kind' },
+                    h('label', { className: 'dmr-switch' },
+                      h('input', {
+                        type: 'checkbox', checked: (draft.notifyOn || []).includes(k.id),
+                        onChange: () => toggleKind(k.id),
+                      }),
+                      h('span', null, k.label)),
+                    h(Note, null, k.note))))))),
 
           /* ---- 凭据 ---- */
           h('div', { className: 'dmr-sec' },
@@ -420,6 +454,8 @@ window.__ModuleLoader__.load({
           /* ---- 操作 ---- */
           h('div', { className: 'dmr-actions' },
             h('button', { className: 'dmr-btn primary', onClick: save, disabled: busy }, busy ? '处理中…' : '保存配置'),
+            h('button', { className: 'dmr-btn', onClick: () => setDraft({ ...draft, notifyOn: KINDS.map((k) => k.id) }), disabled: busy }, '全选提醒'),
+            h('button', { className: 'dmr-btn', onClick: () => setDraft({ ...draft, notifyOn: ['merged', 'closed', 'ci-failure'] }), disabled: busy }, '只留重要的'),
             h('button', { className: 'dmr-btn', onClick: poll, disabled: busy || !valid }, '现在查一次'),
             h('button', { className: 'dmr-btn', onClick: reset, disabled: busy }, '恢复默认'),
             msg ? h('span', { className: msg.startsWith('已') ? 'dmr-ok' : 'dmr-warn' }, msg) : null),

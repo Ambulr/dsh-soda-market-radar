@@ -30,6 +30,14 @@ const CONFIG_FILE = path.join(DSH_HOME, 'dsh-market-radar.json');
 const STATE_FILE = path.join(DSH_HOME, 'dsh-market-radar.state.json');
 const ROUTE_BASE = '/dsh-market-radar';
 
+/** 所有能被提醒的事件类型（设置页按组展示） */
+const ALL_EVENT_TYPES = [
+  'merged', 'closed', 'ci-failure',
+  'comment', 'review', 'inline-comment',
+  'labels', 'push',
+  'star', 'issue', 'new-pr',
+];
+
 export const name = 'dsh-soda-market-radar';
 export const inject = ['agents', 'webServer', 'connection'];
 
@@ -42,7 +50,7 @@ const DEFAULTS = {
   collectScript: '',
   pollInSession: true,
   watch: [],
-  notifyOn: ['merged', 'closed', 'ci-failure'],
+  notifyOn: ALL_EVENT_TYPES.slice(),
   githubToken: '',
 };
 
@@ -165,7 +173,7 @@ function normalize(patch, base) {
       .map((w) => ({ repo: w.repo, pr: Number(w.pr), what: String(w.what || '') }));
   }
   if (Array.isArray(patch.notifyOn)) {
-    next.notifyOn = patch.notifyOn.filter((k) => ['merged', 'closed', 'ci-failure'].includes(k));
+    next.notifyOn = patch.notifyOn.filter((k) => ALL_EVENT_TYPES.includes(k));
   }
   return next;
 }
