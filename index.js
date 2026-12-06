@@ -406,7 +406,7 @@ class Radar {
     this.lastCollectAt = Date.now();
     let child;
     try {
-      child = spawn(process.execPath, [this.cfg.collectScript], { stdio: 'ignore', windowsHide: true });
+      child = spawn(nodeExecutable() || process.execPath, [this.cfg.collectScript], { stdio: 'ignore', windowsHide: true, env: { ...process.env, ...(nodeExecutable() ? {} : { ELECTRON_RUN_AS_NODE: '1' }) } });
     } catch (err) {
       this.collecting = false;
       this.lastError = '触发采集失败：' + String(err?.message || err);
