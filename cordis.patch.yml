@@ -1,0 +1,22 @@
+- insert:
+    - id: dsh-soda-market-radar
+      name: dsh-soda-market-radar
+      config:
+        # 总开关
+        enabled: true
+        # 轮询间隔（分钟）。5–15 分钟比较合理；太密会浪费 GitHub API 额度
+        intervalMin: 10
+        # 一次最多查多少个 PR
+        maxWatch: 30
+        # 要盯的 PR 列表，示例：
+        #   - repo: owner/name
+        #     pr: 123
+        #     what: 可选，给自己看的说明
+        watch: []
+        # 哪些变化要唤醒：merged / closed / ci-failure
+        notifyOn:
+          - merged
+          - closed
+          - ci-failure
+        # GitHub token（不填则依次尝试环境变量 GITHUB_TOKEN 和 git 凭据管理器）
+        githubToken: ''
