@@ -23,6 +23,28 @@ window.__ModuleLoader__.load({
       { id: 'ci-failure', label: 'CI 挂了', note: '自动检查从通过变成失败，通常是要你去修' },
     ];
 
+    // 三套方案的文案。界面上只让人选这个，底下的 source / pollInSession 两个参数不暴露。
+    const PLANS = [
+      {
+        id: 'local',
+        title: '方案一 · 纯本地轮询',
+        desc: '插件自己定时查 GitHub，有变化就叫你。不需要服务器、不需要额外程序，装了就能用；'
+          + '代价是机器休眠时它也停（睡着了就没人盯）。机器基本不关机的话选这个最省事。',
+      },
+      {
+        id: 'file',
+        title: '方案二 · 云端盯 + 开工时读',
+        desc: '云端采集器 24 小时盯着，把变化写进状态文件；每轮开工时读一次，欠着的才提。'
+          + '会话进行中不打扰你——适合「不想聊着聊着被打断，但每次开工要知道有什么新的」。',
+      },
+      {
+        id: 'file-poll',
+        title: '方案三 · 云端盯 + 开工读 + 会话中轮询',
+        desc: '在方案二基础上，会话进行中插件也盯着状态文件，有新变化主动叫你。'
+          + '两个消费方共享同一份待汇报队列：谁先报谁消费，报过的进 log 存档，不会同一件事喊两遍。',
+      },
+    ];
+
     const CSS = [
       '.dmr-wrap{display:flex;flex-direction:column;gap:16px;padding:4px 0 8px;}',
       '.dmr-hint{color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1.65;}',
@@ -67,6 +89,13 @@ window.__ModuleLoader__.load({
       '.dmr-guide{font-size:12px;line-height:1.7;color:var(--dsw-alias-label-secondary);}',
       '.dmr-guide ol{margin:4px 0 0 18px;padding:0;}',
       '.dmr-guide li{margin:2px 0;}',
+      '.dmr-plan{display:flex;flex-direction:column;gap:8px;margin-bottom:14px;}',
+      '.dmr-plan-item{display:flex;gap:10px;padding:10px 12px;border:1px solid var(--dsw-alias-border-l1);',
+      'border-radius:8px;cursor:pointer;align-items:flex-start;transition:border-color .12s ease;}',
+      '.dmr-plan-item:hover{border-color:var(--dsw-alias-border-l2);}',
+      '.dmr-plan-item.on{border-color:var(--dsw-alias-brand-primary);background:var(--dsw-alias-bg-layer-2);}',
+      '.dmr-plan-title{font-size:12.5px;font-weight:600;margin-bottom:3px;}',
+      '.dmr-plan-desc{font-size:11.5px;color:var(--dsw-alias-label-secondary);line-height:1.65;}',
     ].join('');
 
     function useJson(url, intervalMs) {
@@ -179,6 +208,18 @@ window.__ModuleLoader__.load({
         setMsg('');
       };
 
+      // 三套方案 = 两个参数（source / pollInSession）的组合，界面上不让人直接面对这两个参数
+      const plan = (draft.source || 'local') === 'local'
+        ? 'local'
+        : draft.pollInSession === false ? 'file' : 'file-poll';
+
+      const setPlan = (next) => {
+        if (next === 'local') setDraft({ ...draft, source: 'local' });
+        else if (next === 'file') setDraft({ ...draft, source: 'file', pollInSession: false });
+        else setDraft({ ...draft, source: 'file', pollInSession: true });
+        setMsg('');
+      };
+
       const post = async (path, body) => {
         setBusy(true);
         try {
@@ -236,9 +277,11 @@ window.__ModuleLoader__.load({
 
           h('div', { className: 'dmr-guide' },
             h('b', null, '它替你盯 PR。'),
-            '你把关心的 Pull Request 列进来，它每隔一段时间查一次；某个被合并、被关闭、或 CI 从通过变成失败时，',
-            '它会把一个空闲的会话叫起来处理。不用再手动刷 PR 页面，也不用守着通知。',
-            h('div', null, '它不替你改代码、不自动合并、不发消息到别处——只是「叫醒你」。')),
+            '把关心的 Pull Request 列进来，某个被合并、被关闭、或 CI 从通过变成失败时，',
+            '它把一个空闲的会话叫起来。不替你改代码、不自动合并——只是「叫醒你」。',
+            h('div', { style: { marginTop: 6 } },
+              '同一件事不会被报两遍：变化只在采集时产生一次，进「待汇报」队列；',
+              '谁先看到（开工时的提醒，或会话中的插件）谁消费，消费掉的进 log 存档。')),
 
           /* ---- 监控列表 ---- */
           h('div', { className: 'dmr-sec' },
@@ -258,45 +301,55 @@ window.__ModuleLoader__.load({
               h('button', { className: 'dmr-btn', onClick: addRow, disabled: busy }, '＋ 添加一行'),
               valid ? null : h('span', { className: 'dmr-warn' }, '还有没填完整的行：仓库要 owner/name，PR 号要数字'))),
 
-          /* ---- 采集 ---- */
+          /* ---- 方案 ---- */
           h('div', { className: 'dmr-sec' },
-            h('div', { className: 'dmr-sec-title' }, '② 怎么采集'),
-            h('div', { className: 'dmr-sec-sub' }, '决定「谁来查 GitHub」。三种来源，按你的机器情况选。'),
+            h('div', { className: 'dmr-sec-title' }, '② 选一套方案'),
+            h('div', { className: 'dmr-sec-sub' },
+              '三套干的是同一件事，区别只在「谁来查、什么时候叫你」。机器不休眠、只用一个窗口，选一；',
+              '想睡觉时也一直盯着，选二或三。'),
 
-            h(Field, { label: '采集来源' },
-              h('select', { className: 'dmr-select', value: source, onChange: set('source') },
-                h('option', { value: 'local' }, 'local —— 插件自己查（推荐）'),
-                h('option', { value: 'file' }, 'file —— 读别人写好的状态文件'),
-                h('option', { value: 'both' }, 'both —— 先读文件，过期了自己查')),
-              h(Note, null,
-                source === 'local'
-                  ? h('span', null, h('b', null, '插件自己直接查 GitHub。'), ' 不需要任何额外程序，装了就能用。缺点是机器休眠时它也停。')
-                  : source === 'file'
-                    ? h('span', null, h('b', null, '读外部程序写好的状态文件。'), ' 适合「云端一直在盯、本机经常休眠」：你在云上跑一个采集器把结果落盘，插件只负责读和叫醒。需要填下面的「状态文件路径」。')
-                    : h('span', null, h('b', null, '先读文件，文件过期（超过「过期阈值」没更新）了再自己查 GitHub。'), ' 文件新鲜时省掉 GitHub 请求，文件断了也有兜底。'))),
+            h('div', { className: 'dmr-plan' },
+              PLANS.map((p) => h('label', {
+                key: p.id,
+                className: 'dmr-plan-item' + (plan === p.id ? ' on' : ''),
+              },
+                h('input', {
+                  type: 'radio', name: 'dmr-plan', checked: plan === p.id,
+                  onChange: () => setPlan(p.id), style: { marginTop: 2 },
+                }),
+                h('div', null,
+                  h('div', { className: 'dmr-plan-title' }, p.title),
+                  h('div', { className: 'dmr-plan-desc' }, p.desc))))) ),
 
-            source === 'local' ? null : h(Field, { label: '状态文件路径' },
+            plan === 'local' ? null : h(Field, { label: '状态文件路径' },
               h('input', {
                 className: 'dmr-input dmr-mono',
                 placeholder: 'C:\\path\\to\\状态.json',
                 value: draft.stateFile || '', onChange: set('stateFile'),
               }),
               h(Note, null,
-                '文件里要有 ', h('code', null, 'pulledAt'),
-                '（采集时间）和 ', h('code', null, 'prs'),
-                '（PR 状态表）。格式示例：',
+                '采集端写出来的文件。里面要有 ',
+                h('code', null, 'pulledAt'),
+                '（采集时间）、',
+                h('code', null, 'prs'),
+                '（PR 状态表）和 ',
+                h('code', null, 'pending'),
+                '（待汇报队列）。格式：',
                 h('div', { className: 'dmr-mono', style: { marginTop: 4 } },
-                  '{ "pulledAt": "2026-12-07T04:44:20Z",',
+                  '{ "pulledAt": "…", "prs": { "owner/name#123": { "state": "open", "merged": false, "ci": "success" } },',
                   h('br'),
-                  '  "prs": { "owner/name#123": { "state": "open", "merged": false, "ci": "success" } } }'))),
+                  '  "pending": [ { "id": 1, "repo": "owner/name", "pr": 123, "kind": "merged" } ], "log": [] }'))),
 
-            source === 'local' ? null : h(Field, { label: '文件过期阈值（分钟）' },
+            plan === 'local' ? null : h(Field, { label: '文件过期阈值（分钟）' },
               h('input', {
                 className: 'dmr-num', type: 'number', min: 5, max: 1440,
                 value: draft.staleMin, onChange: set('staleMin'),
               }),
               h(Note, null,
-                '文件超过这么久没更新就当它「不新鲜」了。', source === 'file' ? ' file 模式下会报错提醒你去检查采集程序。' : ' both 模式下会改用 local 兜底。'))),
+                '超过这么久没更新就当采集停了。',
+                plan === 'file'
+                  ? ' 这时会报错提醒你去看采集端。'
+                  : ' 方案三下会改用直连 GitHub 兜底，你还有一个提醒不会丢。'))),
 
           /* ---- 什么时候叫我 ---- */
           h('div', { className: 'dmr-sec' },
@@ -326,7 +379,7 @@ window.__ModuleLoader__.load({
                       onChange: () => toggleKind(k.id),
                     }),
                     h('span', null, k.label)),
-                  h(Note, null, k.note)))))),
+                  h(Note, null, k.note))))),
 
           /* ---- 凭据 ---- */
           h('div', { className: 'dmr-sec' },

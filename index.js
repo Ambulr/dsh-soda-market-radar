@@ -39,6 +39,7 @@ const DEFAULTS = {
   intervalMin: 10,
   staleMin: 60,
   stateFile: '',
+  pollInSession: true,
   watch: [],
   notifyOn: ['merged', 'closed', 'ci-failure'],
   githubToken: '',
@@ -112,6 +113,7 @@ function publicConfig(cfg) {
     intervalMin: Number(cfg.intervalMin) || 10,
     staleMin: Number(cfg.staleMin) || 60,
     stateFile: String(cfg.stateFile || ''),
+    pollInSession: cfg.pollInSession !== false,
     watch: Array.isArray(cfg.watch) ? cfg.watch : [],
     notifyOn: Array.isArray(cfg.notifyOn) ? cfg.notifyOn : DEFAULTS.notifyOn,
     githubToken: String(cfg.githubToken || ''),
@@ -124,6 +126,7 @@ function normalize(patch, base) {
   if (patch.enabled !== undefined) next.enabled = Boolean(patch.enabled);
   if (patch.source !== undefined && ['local', 'file', 'both'].includes(patch.source)) next.source = patch.source;
   if (patch.stateFile !== undefined) next.stateFile = String(patch.stateFile);
+  if (patch.pollInSession !== undefined) next.pollInSession = Boolean(patch.pollInSession);
   if (patch.githubToken !== undefined) next.githubToken = String(patch.githubToken);
   if (patch.intervalMin !== undefined) {
     const v = Number(patch.intervalMin);
@@ -204,32 +207,33 @@ class Radar {
     this.busy = true;
     try {
       const source = this.cfg.source || 'local';
-      let prs = null;
-      let used = null;
+      // 方案 2：只让 market-watch 在开工时读，插件不在会话里轮询这个文件
+      if (source !== 'local' && this.cfg.pollInSession === false) {
+        return { ok: true, changes: [] };
+      }
 
+      // file / both：读外部采集器写好的待汇报队列，谁先看到谁消费
       if (source === 'file' || source === 'both') {
-        const fromFile = this.readStateFile();
-        if (fromFile && fromFile.fresh) {
-          prs = fromFile.prs;
-          used = 'file';
-        } else if (source === 'file') {
-          this.lastError = fromFile && fromFile.error
-            ? fromFile.error
-            : '状态文件没有或已过期（检查 stateFile 路径，或者让采集程序跑起来）';
-          return { ok: false, error: this.lastError, changes: [] };
+        const r = this.consumePending();
+        if (r.ok) {
+          this.lastSourceUsed = 'file';
+          this.lastError = r.error || null;
+          this.lastChanges = r.taken;
+          if (r.taken.length) this.notify(r.taken);
+          return { ok: true, changes: r.taken };
         }
+        if (source === 'file') {
+          this.lastError = r.error;
+          return { ok: false, error: r.error, changes: [] };
+        }
+        // both：文件不可用 → 下面走 local 兜底
       }
 
-      if (!prs) {
-        const fromLocal = await this.collectLocal();
-        if (!fromLocal.ok) return { ok: false, error: this.lastError, changes: [] };
-        prs = fromLocal.prs;
-        used = 'local';
-      }
-
-      this.lastSourceUsed = used;
-      const changes = this.diff(this.prev.prs || {}, prs);
-      this.prev = { prs, lastPollAt: new Date().toISOString() };
+      const fromLocal = await this.collectLocal();
+      if (!fromLocal.ok) return { ok: false, error: this.lastError, changes: [] };
+      this.lastSourceUsed = 'local';
+      const changes = this.diff(this.prev.prs || {}, fromLocal.prs);
+      this.prev = { prs: fromLocal.prs, lastPollAt: new Date().toISOString() };
       writeJson(STATE_FILE, this.prev);
       this.lastError = null;
       this.lastChanges = changes;
@@ -237,6 +241,68 @@ class Radar {
       return { ok: true, changes };
     } finally {
       this.busy = false;
+    }
+  }
+
+  /**
+   * file 模式的核心：从状态文件的 pending 里取走待汇报条目。
+   *
+   * 这个文件和 market-watch 共用，所以消费是「读 → 摘走 → 追加进 log → 写回」，
+   * 并且用一个 30 秒的锁文件挡住同时读的情况。消费掉的条目进 log 存档，
+   * 带 reportedBy='plugin'，这样「谁报过什么」事后查得到，也不会重复报。
+   */
+  consumePending() {
+    const file = this.cfg.stateFile;
+    if (!file) return { ok: false, error: '没配状态文件路径（file 模式必须指定）' };
+
+    let doc;
+    try {
+      doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+    } catch {
+      return { ok: false, error: '读不到状态文件：' + file };
+    }
+    if (doc.error) return { ok: false, error: '采集端报错：' + doc.error };
+
+    const age = Date.now() - Date.parse(doc.pulledAt || 0);
+    const staleMs = (this.cfg.staleMin || 60) * 60_000;
+    if (!Number.isFinite(age) || age > staleMs) {
+      return { ok: false, error: '状态文件过期（' + Math.round(age / 60000) + ' 分钟没更新）' };
+    }
+
+    const pending = Array.isArray(doc.pending) ? doc.pending : [];
+    if (!pending.length) return { ok: true, taken: [] };
+
+    // 抢锁，抢不到这轮就让给对方
+    const lockFile = file + '.consume.lock';
+    try {
+      try {
+        const lt = JSON.parse(fs.readFileSync(lockFile, 'utf8'));
+        if (Date.now() - Number(lt.at || 0) < 30_000) return { ok: true, taken: [] };
+      } catch {}
+      fs.writeFileSync(lockFile, JSON.stringify({ at: Date.now(), by: 'plugin' }), 'utf8');
+    } catch {}
+
+    try {
+      // 抢到锁后再读一次，避免读到别人刚写回的新内容
+      let latest;
+      try {
+        latest = JSON.parse(fs.readFileSync(file, 'utf8'));
+      } catch {
+        return { ok: true, taken: [] };
+      }
+      const queue = Array.isArray(latest.pending) ? latest.pending : [];
+      if (!queue.length) return { ok: true, taken: [] };
+
+      const taken = queue.slice(0, 8);
+      const stamp = new Date().toISOString();
+      latest.pending = queue.slice(taken.length);
+      latest.log = (Array.isArray(latest.log) ? latest.log : [])
+        .concat(taken.map((e) => ({ ...e, reportedBy: 'plugin', reportedAt: stamp })))
+        .slice(-200);
+      fs.writeFileSync(file, JSON.stringify(latest, null, 2) + '\n', 'utf8');
+      return { ok: true, taken };
+    } finally {
+      try { fs.unlinkSync(lockFile); } catch {}
     }
   }
 
