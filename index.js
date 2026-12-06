@@ -1,23 +1,23 @@
 /**
  * dsh-soda-market-radar — GitHub 变化的监视器（Host 半）
  *
- * 干什么：按你配的清单定期查 GitHub 的 PR 与 CI，状态一变就顺着官方通道
- * （agent.followup）唤醒一个空闲会话，让模型自己决定要不要处理。
+ * 一份代码，两种采集来源：
+ *   local  插件自己查 GitHub API（默认，纯本地，开箱即用）
+ *   file   读另一个程序写好的状态文件（比如你自己搭的云端采集器，把结果落盘）
+ *   both   先读文件，文件过期再走 local
  *
- * 纯本地：不需要服务器、不需要 webhook，只要本机开着、DSH 在跑。
+ * 数据流：采集 → 与上一轮比对 → 有真变化就 agent.followup 叫醒一个空闲会话。
+ * 不编事件、不改会话日志；唤醒走 DSH 官方通道。
  *
  * 配置在 `~/.dsh/dsh-market-radar.json`（设置页可改）：
- *   enabled      总开关
- *   intervalMin  轮询间隔（分钟）
- *   watch        要盯的 PR：[{ repo: 'owner/name', pr: 123, what: '说明' }]
- *   notifyOn     哪些变化要提醒：merged / closed / ci-failure
- *   githubToken  GitHub token；留空则依次用 GITHUB_TOKEN、git 凭据
+ *   enabled / source / intervalMin / staleMin / stateFile
+ *   watch      要盯的 PR：[{ repo: 'owner/name', pr: 123, what: '说明' }]
+ *   notifyOn   哪些变化要提醒：merged / closed / ci-failure
+ *   githubToken  GitHub token；留空依次用 GITHUB_TOKEN、git 凭据
  *
- * 设置页路由（client.js 走这些）：
- *   GET  /dsh-market-radar/config
- *   POST /dsh-market-radar/config
- *   GET  /dsh-market-radar/state
- *   POST /dsh-market-radar/poll    立刻查一次
+ * 状态文件的格式（file 模式要读的）：
+ *   { "pulledAt": "2026-12-07T04:44:20Z",
+ *     "prs": { "<repo>#<pr>": { "state": "open", "merged": false, "ci": "success" } } }
  */
 
 import fs from 'node:fs';
@@ -35,7 +35,10 @@ export const inject = ['agents', 'webServer', 'connection'];
 
 const DEFAULTS = {
   enabled: true,
+  source: 'local',
   intervalMin: 10,
+  staleMin: 60,
+  stateFile: '',
   watch: [],
   notifyOn: ['merged', 'closed', 'ci-failure'],
   githubToken: '',
@@ -54,7 +57,7 @@ export function apply(ctx, config) {
   });
 }
 
-/* ---------------- 工具 ---------------- */
+/* ---------------- 小工具 ---------------- */
 
 function readJson(file, fallback) {
   try {
@@ -105,7 +108,10 @@ function summarizeCi(data) {
 function publicConfig(cfg) {
   return {
     enabled: Boolean(cfg.enabled),
+    source: ['local', 'file', 'both'].includes(cfg.source) ? cfg.source : 'local',
     intervalMin: Number(cfg.intervalMin) || 10,
+    staleMin: Number(cfg.staleMin) || 60,
+    stateFile: String(cfg.stateFile || ''),
     watch: Array.isArray(cfg.watch) ? cfg.watch : [],
     notifyOn: Array.isArray(cfg.notifyOn) ? cfg.notifyOn : DEFAULTS.notifyOn,
     githubToken: String(cfg.githubToken || ''),
@@ -116,11 +122,17 @@ function normalize(patch, base) {
   const next = { ...base };
   if (!patch || typeof patch !== 'object') return next;
   if (patch.enabled !== undefined) next.enabled = Boolean(patch.enabled);
+  if (patch.source !== undefined && ['local', 'file', 'both'].includes(patch.source)) next.source = patch.source;
+  if (patch.stateFile !== undefined) next.stateFile = String(patch.stateFile);
+  if (patch.githubToken !== undefined) next.githubToken = String(patch.githubToken);
   if (patch.intervalMin !== undefined) {
     const v = Number(patch.intervalMin);
     if (Number.isFinite(v)) next.intervalMin = Math.min(240, Math.max(1, Math.round(v)));
   }
-  if (patch.githubToken !== undefined) next.githubToken = String(patch.githubToken);
+  if (patch.staleMin !== undefined) {
+    const v = Number(patch.staleMin);
+    if (Number.isFinite(v)) next.staleMin = Math.min(1440, Math.max(5, Math.round(v)));
+  }
   if (Array.isArray(patch.watch)) {
     next.watch = patch.watch
       .filter((w) => w && typeof w.repo === 'string' && /^[\w.-]+\/[\w.-]+$/.test(w.repo) && Number.isFinite(Number(w.pr)))
@@ -150,7 +162,7 @@ async function readJsonBody(req) {
   });
 }
 
-/* ---------------- 巡视 ---------------- */
+/* ---------------- 监视器 ---------------- */
 
 class Radar {
   constructor(ctx, cfg) {
@@ -163,6 +175,7 @@ class Radar {
     this.lastError = null;
     this.lastChanges = [];
     this.lastFireAt = null;
+    this.lastSourceUsed = null;
   }
 
   start() {
@@ -184,59 +197,39 @@ class Radar {
     if (this.timer.unref) this.timer.unref();
   }
 
-  /** 查一轮：返回本次的变化列表 */
+  /** 查一轮：返回本次的变化 */
   async pollNow() {
     if (!this.cfg.enabled || this.busy) return { ok: true, changes: [] };
     this.markActivity();
     this.busy = true;
     try {
-      const token = resolveToken(this.cfg);
-      if (!token) {
-        this.lastError = '拿不到 GitHub token：请在设置里填一个，或确认本机 git 凭据里有';
-        return { ok: false, error: this.lastError, changes: [] };
-      }
-      const headers = {
-        Authorization: 'Bearer ' + token,
-        Accept: 'application/vnd.github+json',
-        'User-Agent': 'dsh-soda-market-radar',
-      };
-      const next = { ...this.prev.prs };
-      const changes = [];
+      const source = this.cfg.source || 'local';
+      let prs = null;
+      let used = null;
 
-      for (const item of (this.cfg.watch || []).slice(0, 50)) {
-        const key = item.repo + '#' + item.pr;
-        let cur = null;
-        try {
-          const base = 'https://api.github.com/repos/' + item.repo;
-          const prRes = await fetch(base + '/pulls/' + item.pr, { headers });
-          if (!prRes.ok) continue;
-          const pr = await prRes.json();
-          let ci = 'none';
-          if (pr.head && pr.head.sha) {
-            try {
-              const ciRes = await fetch(base + '/commits/' + pr.head.sha + '/check-runs', { headers });
-              if (ciRes.ok) ci = summarizeCi(await ciRes.json());
-            } catch {}
-          }
-          cur = { state: pr.state, merged: Boolean(pr.merged_at), ci, title: pr.title || '' };
-        } catch {
-          continue;
-        }
-        if (!cur) continue;
-        const prev = this.prev.prs[key];
-        next[key] = cur;
-        if (!prev) continue;
-        const kind =
-          cur.merged && !prev.merged ? 'merged'
-          : cur.state !== prev.state ? 'closed'
-          : cur.ci !== prev.ci ? 'ci-' + cur.ci
-          : null;
-        if (kind && this.wants(kind)) {
-          changes.push({ key, repo: item.repo, pr: item.pr, what: item.what || '', kind, from: prev, to: cur });
+      if (source === 'file' || source === 'both') {
+        const fromFile = this.readStateFile();
+        if (fromFile && fromFile.fresh) {
+          prs = fromFile.prs;
+          used = 'file';
+        } else if (source === 'file') {
+          this.lastError = fromFile && fromFile.error
+            ? fromFile.error
+            : '状态文件没有或已过期（检查 stateFile 路径，或者让采集程序跑起来）';
+          return { ok: false, error: this.lastError, changes: [] };
         }
       }
 
-      this.prev = { prs: next, lastPollAt: new Date().toISOString() };
+      if (!prs) {
+        const fromLocal = await this.collectLocal();
+        if (!fromLocal.ok) return { ok: false, error: this.lastError, changes: [] };
+        prs = fromLocal.prs;
+        used = 'local';
+      }
+
+      this.lastSourceUsed = used;
+      const changes = this.diff(this.prev.prs || {}, prs);
+      this.prev = { prs, lastPollAt: new Date().toISOString() };
       writeJson(STATE_FILE, this.prev);
       this.lastError = null;
       this.lastChanges = changes;
@@ -247,11 +240,90 @@ class Radar {
     }
   }
 
-  wants(kind) {
-    const list = this.cfg.notifyOn || [];
-    if (list.includes(kind)) return true;
-    if (kind === 'ci-failure' && list.includes('ci-failure')) return true;
-    return false;
+  /** file 模式：读外部程序写的状态文件 */
+  readStateFile() {
+    const file = this.cfg.stateFile;
+    if (!file) return { error: '没配 stateFile（file 模式必须指定状态文件路径）' };
+    let doc;
+    try {
+      doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+    } catch {
+      return { error: '读不到状态文件：' + file };
+    }
+    const age = Date.now() - Date.parse(doc.pulledAt || 0);
+    const fresh = Number.isFinite(age) && age <= (this.cfg.staleMin || 60) * 60_000;
+    if (!fresh) return { error: '状态文件过期：' + file + '（超过 ' + (this.cfg.staleMin || 60) + ' 分钟没更新）' };
+
+    // 外部文件的 prs 可能是 { "<pr号>": {...} }（老格式），统一成 { "repo#pr": {...} }
+    const prs = {};
+    const raw = doc.prs || {};
+    const watch = this.cfg.watch || [];
+    const byPr = {};
+    for (const w of watch) byPr[String(w.pr)] = w.repo;
+    for (const [k, v] of Object.entries(raw)) {
+      const key = k.includes('#') ? k : byPr[k] ? byPr[k] + '#' + k : k;
+      prs[key] = v;
+    }
+    return { prs, fresh };
+  }
+
+  /** local 模式：直连 GitHub 查一遍 */
+  async collectLocal() {
+    const token = resolveToken(this.cfg);
+    if (!token) {
+      this.lastError = '拿不到 GitHub token：在设置里填一个，或确认本机 git 凭据里有（只读权限就够）';
+      return { ok: false };
+    }
+    const headers = {
+      Authorization: 'Bearer ' + token,
+      Accept: 'application/vnd.github+json',
+      'User-Agent': 'dsh-soda-market-radar',
+    };
+    const prs = {};
+    for (const item of (this.cfg.watch || []).slice(0, 50)) {
+      const key = item.repo + '#' + item.pr;
+      try {
+        const base = 'https://api.github.com/repos/' + item.repo;
+        const prRes = await fetch(base + '/pulls/' + item.pr, { headers });
+        if (!prRes.ok) continue;
+        const pr = await prRes.json();
+        let ci = 'none';
+        if (pr.head && pr.head.sha) {
+          try {
+            const ciRes = await fetch(base + '/commits/' + pr.head.sha + '/check-runs', { headers });
+            if (ciRes.ok) ci = summarizeCi(await ciRes.json());
+          } catch {}
+        }
+        prs[key] = { state: pr.state, merged: Boolean(pr.merged_at), ci, title: pr.title || '' };
+      } catch {
+        continue;
+      }
+    }
+    if (!Object.keys(prs).length) {
+      this.lastError = 'local 模式什么都没查到（检查监控列表和 token 权限）';
+      return { ok: false };
+    }
+    return { ok: true, prs };
+  }
+
+  /** 比较两轮状态，挑出该提醒的变化 */
+  diff(prevPrs, nextPrs) {
+    const out = [];
+    const watch = this.cfg.watch || [];
+    for (const [key, cur] of Object.entries(nextPrs)) {
+      const prev = prevPrs[key];
+      if (!prev) continue;
+      let kind = null;
+      if (cur.merged && !prev.merged) kind = 'merged';
+      else if (cur.state !== prev.state) kind = 'closed';
+      else if (cur.ci === 'failure' && prev.ci !== 'failure') kind = 'ci-failure';
+      if (!kind) continue;
+      if (!(this.cfg.notifyOn || []).includes(kind)) continue;
+      const [repo, pr] = key.split('#');
+      const item = watch.find((w) => w.repo === repo && String(w.pr) === pr);
+      out.push({ key, repo, pr: Number(pr), what: item ? item.what : '', kind, from: prev, to: cur });
+    }
+    return out;
   }
 
   markActivity() {
@@ -290,13 +362,15 @@ class Radar {
     const target = this.pickTarget();
     if (!target) return;
     const lines = changes.map((c) => {
-      const head = '#' + c.pr + ' ' + (c.what ? c.what + ' ' : '');
-      const tail =
+      const kind =
         c.kind === 'merged' ? '已合并'
         : c.kind === 'closed' ? '被关闭'
-        : c.kind === 'ci-failure' ? 'CI 挂了'
-        : 'CI 恢复';
-      return head + '：' + c.key.split('#')[0] + '　' + tail;
+        : 'CI 挂了';
+      const head = '#' + c.pr + (c.what ? ' ' + c.what : '');
+      const tail = c.from.ci !== c.to.ci && c.kind !== 'merged' && c.kind !== 'closed'
+        ? '（CI：' + c.from.ci + ' → ' + c.to.ci + '）'
+        : '';
+      return head + '　' + c.repo + '　' + kind + tail;
     });
     const text = ['[市场雷达] GitHub 有变化：', ...lines, '', '要不要看一眼？'].join('\n');
     try {
@@ -312,20 +386,34 @@ class Radar {
   /* ---------------- 路由 ---------------- */
 
   snapshot() {
+    const watched = (this.cfg.watch || []).map((w) => ({
+      ...w,
+      current: (this.prev.prs || {})[w.repo + '#' + w.pr] || null,
+    }));
     return {
       ok: true,
       config: publicConfig(this.cfg),
       defaults: publicConfig(DEFAULTS),
       lastPollAt: this.prev.lastPollAt || null,
+      lastSource: this.lastSourceUsed,
       lastChanges: this.lastChanges.slice(-8),
       lastFireAt: this.lastFireAt,
       busy: this.busy,
       lastError: this.lastError,
-      watched: (this.cfg.watch || []).map((w) => ({
-        ...w,
-        current: this.prev.prs[w.repo + '#' + w.pr] || null,
-      })),
+      watched,
+      fileAgeMin: this.fileAgeMin(),
     };
+  }
+
+  fileAgeMin() {
+    if (!this.cfg.stateFile) return null;
+    try {
+      const doc = JSON.parse(fs.readFileSync(this.cfg.stateFile, 'utf8'));
+      const age = Date.now() - Date.parse(doc.pulledAt || 0);
+      return Number.isFinite(age) ? Math.round(age / 60000) : null;
+    } catch {
+      return null;
+    }
   }
 
   service(key) {
@@ -365,7 +453,7 @@ class Radar {
   registerRoutes() {
     const server = this.service('webServer');
     if (!server || typeof server.register !== 'function') {
-      this.ctx?.logger?.warn?.('[market-radar] 当前 profile 没有 webServer：设置页不可用（巡视本身照常）');
+      this.ctx?.logger?.warn?.('[market-radar] 当前 profile 没有 webServer：设置页不可用（监视本身照常）');
       return () => {};
     }
     const wrap = (route) => {
@@ -402,7 +490,7 @@ class Radar {
           return;
         }
         const r = await this.pollNow();
-        this.sendJson(res, 200, { ok: r.ok, error: r.error || null, changes: r.changes.length });
+        this.sendJson(res, 200, { ok: r.ok, error: r.error || null, changes: (r.changes || []).length, source: this.lastSourceUsed });
       },
     })));
     return () => {

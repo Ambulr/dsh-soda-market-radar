@@ -8,8 +8,8 @@
 //   GET  /dsh-market-radar/state
 //   POST /dsh-market-radar/poll
 //
-// 结构上拆成几个小组件（监控列表 / 提醒时机 / 凭据 / 状态），
-// 每块自己闭合，免得一个大 h(...) 嵌套太深、括号数错一次就整个面板挂掉。
+// 这一版的取舍：宁可多写解释，也别让人对着一个开关猜。
+// 每个字段都带一行「这是什么 / 怎么填 / 填错会怎样」。
 
 window.__ModuleLoader__.load({
   id: 'dsh-soda-market-radar',
@@ -18,25 +18,32 @@ window.__ModuleLoader__.load({
     const h = React.createElement;
     const BASE = '/dsh-market-radar';
     const KINDS = [
-      { id: 'merged', label: 'PR 被合并' },
-      { id: 'closed', label: 'PR 被关闭（未合并）' },
-      { id: 'ci-failure', label: 'CI 挂了' },
+      { id: 'merged', label: 'PR 被合并', note: '代码合进主分支了，通常是「事情办完了」那一下' },
+      { id: 'closed', label: 'PR 被关闭', note: '没合并就关了：可能被拒、可能被合并进别的分支' },
+      { id: 'ci-failure', label: 'CI 挂了', note: '自动检查从通过变成失败，通常是要你去修' },
     ];
 
     const CSS = [
-      '.dmr-wrap{display:flex;flex-direction:column;gap:14px;padding:4px 0 8px;}',
-      '.dmr-hint{color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1.6;}',
-      '.dmr-sec{border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:12px;}',
-      '.dmr-sec-title{font-size:12px;font-weight:600;margin-bottom:10px;}',
-      '.dmr-row{display:grid;grid-template-columns:170px 1fr;gap:10px;align-items:center;margin-bottom:8px;}',
-      '.dmr-label{font-size:12px;color:var(--dsw-alias-label-secondary);}',
-      '.dmr-input,.dmr-num{font:inherit;font-size:12px;padding:5px 8px;border-radius:6px;',
+      '.dmr-wrap{display:flex;flex-direction:column;gap:16px;padding:4px 0 8px;}',
+      '.dmr-hint{color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1.65;}',
+      '.dmr-hint code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;',
+      'padding:1px 5px;border-radius:4px;background:var(--dsw-alias-bg-layer-2);',
+      'border:1px solid var(--dsw-alias-border-l1);}',
+      '.dmr-sec{border:1px solid var(--dsw-alias-border-l1);border-radius:10px;padding:14px;}',
+      '.dmr-sec-title{font-size:13px;font-weight:600;margin-bottom:4px;}',
+      '.dmr-sec-sub{font-size:12px;color:var(--dsw-alias-label-secondary);margin-bottom:12px;line-height:1.6;}',
+      '.dmr-row{display:grid;grid-template-columns:180px 1fr;gap:12px;align-items:start;margin-bottom:14px;}',
+      '.dmr-label{font-size:12px;color:var(--dsw-alias-label-secondary);padding-top:6px;}',
+      '.dmr-field{display:flex;flex-direction:column;gap:5px;}',
+      '.dmr-note{font-size:11.5px;color:var(--dsw-alias-label-secondary);line-height:1.6;}',
+      '.dmr-note b{color:var(--dsw-alias-label-primary);font-weight:600;}',
+      '.dmr-input,.dmr-num,.dmr-select{font:inherit;font-size:12px;padding:6px 9px;border-radius:6px;',
       'border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);',
-      'color:var(--dsw-alias-label-primary);outline:none;box-sizing:border-box;}',
-      '.dmr-input:focus,.dmr-num:focus{border-color:var(--dsw-alias-brand-primary);}',
-      '.dmr-num{width:90px;}',
+      'color:var(--dsw-alias-label-primary);outline:none;box-sizing:border-box;width:100%;}',
+      '.dmr-input:focus,.dmr-num:focus,.dmr-select:focus{border-color:var(--dsw-alias-brand-primary);}',
+      '.dmr-num{max-width:120px;}',
       '.dmr-switch{display:inline-flex;align-items:center;gap:8px;font-size:12px;cursor:pointer;}',
-      '.dmr-btn{font:inherit;font-size:12px;padding:5px 14px;border-radius:6px;cursor:pointer;',
+      '.dmr-btn{font:inherit;font-size:12px;padding:6px 14px;border-radius:6px;cursor:pointer;',
       'border:1px solid var(--dsw-alias-border-l1);background:var(--dsw-alias-bg-layer-1);',
       'color:var(--dsw-alias-label-primary);}',
       '.dmr-btn:hover{border-color:var(--dsw-alias-border-l2);}',
@@ -46,16 +53,20 @@ window.__ModuleLoader__.load({
       '.dmr-tbl{width:100%;border-collapse:collapse;font-size:12px;}',
       '.dmr-tbl th{text-align:left;font-weight:500;color:var(--dsw-alias-label-secondary);',
       'padding:4px 6px;border-bottom:1px solid var(--dsw-alias-border-l1);}',
-      '.dmr-tbl td{padding:4px 6px;border-bottom:1px solid var(--dsw-alias-border-l1);vertical-align:middle;}',
-      '.dmr-tbl input{width:100%;}',
+      '.dmr-tbl td{padding:5px 6px;border-bottom:1px solid var(--dsw-alias-border-l1);vertical-align:middle;}',
       '.dmr-mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;}',
-      '.dmr-empty{color:var(--dsw-alias-label-secondary);font-size:12px;padding:10px 0;}',
+      '.dmr-empty{border:1px dashed var(--dsw-alias-border-l1);border-radius:8px;padding:16px;',
+      'color:var(--dsw-alias-label-secondary);font-size:12px;line-height:1.7;text-align:center;}',
       '.dmr-ok{color:var(--dsw-alias-brand-primary);}',
       '.dmr-warn{color:#d97706;}',
-      '.dmr-state{border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:10px 12px;',
-      'font-size:12px;line-height:1.8;background:var(--dsw-alias-bg-layer-1);}',
+      '.dmr-state{border:1px solid var(--dsw-alias-border-l1);border-radius:8px;padding:12px 14px;',
+      'font-size:12px;line-height:1.9;background:var(--dsw-alias-bg-layer-1);}',
       '.dmr-chip{display:inline-block;padding:1px 7px;border-radius:9px;font-size:11px;',
       'border:1px solid var(--dsw-alias-border-l1);margin-left:6px;}',
+      '.dmr-kind{display:flex;flex-direction:column;gap:2px;margin-bottom:10px;}',
+      '.dmr-guide{font-size:12px;line-height:1.7;color:var(--dsw-alias-label-secondary);}',
+      '.dmr-guide ol{margin:4px 0 0 18px;padding:0;}',
+      '.dmr-guide li{margin:2px 0;}',
     ].join('');
 
     function useJson(url, intervalMs) {
@@ -78,22 +89,28 @@ window.__ModuleLoader__.load({
     function Field(props) {
       return h('div', { className: 'dmr-row' },
         h('span', { className: 'dmr-label' }, props.label),
-        props.children);
+        h('div', { className: 'dmr-field' }, props.children));
+    }
+
+    function Note(props) {
+      return h('div', { className: 'dmr-note' }, props.children);
     }
 
     function WatchList(props) {
-      const { rows, watched, onChange, onAdd, onRemove } = props;
+      const { rows, watched, onChange, onRemove } = props;
       if (!rows.length) {
         return h('div', { className: 'dmr-empty' },
-          '还没有要盯的 PR —— 点下面的「添加一行」，填上仓库（owner/name）和 PR 号。');
+          h('div', null, '还没有要盯的 PR'),
+          h('div', null, '点下面的「添加一行」，填上仓库（形如 ', h('code', null, 'Ambulr/dsh-soda-restore'), '）和 PR 号'),
+          h('div', null, 'PR 号就是 PR 页面地址最后那个数字：', h('code', null, '.../pull/21330'), ' → 填 ', h('code', null, '21330')));
       }
       return h('table', { className: 'dmr-tbl' },
         h('thead', null,
           h('tr', null,
-            h('th', { style: { width: '38%' } }, '仓库'),
-            h('th', { style: { width: '14%' } }, 'PR'),
-            h('th', { style: { width: '34%' } }, '说明（可选）'),
-            h('th', { style: { width: '14%' } }, ''))),
+            h('th', { style: { width: '36%' } }, '仓库'),
+            h('th', { style: { width: '14%' } }, 'PR 号'),
+            h('th', { style: { width: '30%' } }, '说明'),
+            h('th', { style: { width: '20%' } }, '当前'))),
         h('tbody', null,
           rows.map((w, i) => {
             const cur = (watched.find((x) => x.repo === w.repo && String(x.pr) === String(w.pr)) || {}).current;
@@ -103,58 +120,22 @@ window.__ModuleLoader__.load({
                 onChange: (e) => onChange(i, 'repo', e.target.value),
               })),
               h('td', null, h('input', {
-                className: 'dmr-input', placeholder: '123', value: w.pr === 0 ? '' : (w.pr || ''),
+                className: 'dmr-input', placeholder: '21330', value: w.pr === 0 ? '' : (w.pr || ''),
                 onChange: (e) => onChange(i, 'pr', e.target.value),
               })),
               h('td', null, h('input', {
-                className: 'dmr-input', placeholder: '我的功能', value: w.what || '',
+                className: 'dmr-input', placeholder: '随便写，比如「我的模块」', value: w.what || '',
                 onChange: (e) => onChange(i, 'what', e.target.value),
               })),
               h('td', null,
-                h('button', { className: 'dmr-btn', onClick: () => onRemove(i) }, '删除'),
-                cur ? h('span', { className: 'dmr-chip' }, cur.state + (cur.merged ? '/merged' : '') + ' · ' + cur.ci) : null));
+                cur
+                  ? h('span', { className: 'dmr-mono' }, cur.state + (cur.merged ? '/merged' : '') + ' · ' + cur.ci)
+                  : h('span', { className: 'dmr-hint' }, '还没查'),
+                h('button', {
+                  className: 'dmr-btn', style: { marginLeft: 8, padding: '2px 8px' },
+                  onClick: () => onRemove(i),
+                }, '×')));
           })));
-    }
-
-    function NotifyBlock(props) {
-      const { draft, set } = props;
-      return h('div', null,
-        h(Field, { label: '启用' },
-          h('label', { className: 'dmr-switch' },
-            h('input', { type: 'checkbox', checked: Boolean(draft.enabled), onChange: set('enabled') }),
-            h('span', null, draft.enabled ? '开' : '关'))),
-        h(Field, { label: '轮询间隔（分钟）' },
-          h('input', { className: 'dmr-num', type: 'number', min: 1, max: 240, value: draft.intervalMin, onChange: set('intervalMin') })),
-        h(Field, { label: '提醒这些变化' },
-          h('div', { className: 'dmr-actions' },
-            KINDS.map((k) => h('label', { key: k.id, className: 'dmr-switch' },
-              h('input', {
-                type: 'checkbox', checked: draft.notifyOn.includes(k.id),
-                onChange: () => props.onToggleKind(k.id),
-              }),
-              h('span', null, k.label))))));
-    }
-
-    function StateBlock(props) {
-      const st = props.state || {};
-      const watched = st.watched || [];
-      const changes = st.lastChanges || [];
-      return h('div', { className: 'dmr-state' },
-        h('div', null, '上次检查：', st.lastPollAt ? new Date(st.lastPollAt).toLocaleString() : '还没检查过'),
-        changes.length
-          ? h('div', null, '最近变化：',
-              changes.map((c, i) => h('div', { key: i, className: 'dmr-mono' },
-                '#' + c.pr + ' ' + c.repo + '　' +
-                (c.kind === 'merged' ? '已合并' : c.kind === 'closed' ? '被关闭' : 'CI ' + (c.kind === 'ci-failure' ? '挂了' : '恢复')))))
-          : null,
-        st.lastFireAt ? h('div', null, '上次叫醒：', new Date(st.lastFireAt).toLocaleString()) : null,
-        st.lastError ? h('div', { className: 'dmr-warn' }, '错误：' + st.lastError) : null,
-        watched.length
-          ? h('div', { className: 'dmr-mono', style: { marginTop: 6 } },
-              watched.map((w, i) => h('div', { key: i },
-                '#' + w.pr + '　' + w.repo + '　' +
-                (w.current ? w.current.state + (w.current.merged ? '/merged' : '') + ' · ' + w.current.ci : '还没数据'))))
-          : null);
     }
 
     function SettingsPanel() {
@@ -186,17 +167,15 @@ window.__ModuleLoader__.load({
       };
 
       const onChangeRow = (i, key, value) => {
-        const next = draft.watch.map((w, idx) => (idx === i ? { ...w, [key]: value } : w));
-        setDraft({ ...draft, watch: next });
+        setDraft({ ...draft, watch: draft.watch.map((w, idx) => (idx === i ? { ...w, [key]: value } : w)) });
         setMsg('');
       };
-
       const addRow = () => setDraft({ ...draft, watch: [...draft.watch, { repo: '', pr: '', what: '' }] });
       const removeRow = (i) => setDraft({ ...draft, watch: draft.watch.filter((_, idx) => idx !== i) });
 
       const toggleKind = (id) => {
-        const has = draft.notifyOn.includes(id);
-        setDraft({ ...draft, notifyOn: has ? draft.notifyOn.filter((k) => k !== id) : [...draft.notifyOn, id] });
+        const list = draft.notifyOn || [];
+        setDraft({ ...draft, notifyOn: list.includes(id) ? list.filter((k) => k !== id) : [...list, id] });
         setMsg('');
       };
 
@@ -231,7 +210,9 @@ window.__ModuleLoader__.load({
 
       const poll = async () => {
         const r = await post('/poll', {});
-        setMsg(r && r.ok ? '已检查，变化 ' + (r.changes || 0) + ' 条' : '检查失败：' + ((r && r.error) || ''));
+        setMsg(r && r.ok
+          ? '已检查（来源 ' + (r.source || '?') + '），变化 ' + (r.changes || 0) + ' 条'
+          : '检查失败：' + ((r && r.error) || ''));
       };
 
       const reset = async () => {
@@ -244,47 +225,155 @@ window.__ModuleLoader__.load({
 
       const valid = draft.watch.every((w) =>
         /^[\w.-]+\/[\w.-]+$/.test(String(w.repo || '')) && String(w.pr || '').trim() !== '');
+      const source = draft.source || 'local';
+      const st = stateData || {};
+      const watched = st.watched || [];
+      const changes = st.lastChanges || [];
 
       return h(React.Fragment, null,
         h('style', null, CSS),
         h('div', { className: 'dmr-wrap' },
-          h('div', { className: 'dmr-hint' },
-            '填几个你想盯的 PR，插件每隔一段时间查一次；某个被合并、被关闭或 CI 挂了，就把一个空闲的会话叫起来。纯本地运行，不需要服务器。'),
 
+          h('div', { className: 'dmr-guide' },
+            h('b', null, '它替你盯 PR。'),
+            '你把关心的 Pull Request 列进来，它每隔一段时间查一次；某个被合并、被关闭、或 CI 从通过变成失败时，',
+            '它会把一个空闲的会话叫起来处理。不用再手动刷 PR 页面，也不用守着通知。',
+            h('div', null, '它不替你改代码、不自动合并、不发消息到别处——只是「叫醒你」。')),
+
+          /* ---- 监控列表 ---- */
           h('div', { className: 'dmr-sec' },
-            h('div', { className: 'dmr-sec-title' }, '监控列表'),
+            h('div', { className: 'dmr-sec-title' }, '① 盯哪些 PR'),
+            h('div', { className: 'dmr-sec-sub' },
+              '一行一个。仓库写 ', h('code', null, '所有者/仓库名'),
+              '（和 GitHub 地址里那两段一样）；PR 号是 PR 地址最后的数字。说明随便写，只是给你自己看。'),
+
             h(WatchList, {
               rows: draft.watch,
-              watched: (stateData && stateData.watched) || [],
+              watched,
               onChange: onChangeRow,
-              onAdd: addRow,
               onRemove: removeRow,
             }),
+
             h('div', { className: 'dmr-actions', style: { marginTop: 10 } },
-              h('button', { className: 'dmr-btn', onClick: addRow, disabled: busy }, '添加一行'),
-              valid ? null : h('span', { className: 'dmr-warn' }, '有没填完整的行：仓库要 owner/name，PR 号要数字'))),
+              h('button', { className: 'dmr-btn', onClick: addRow, disabled: busy }, '＋ 添加一行'),
+              valid ? null : h('span', { className: 'dmr-warn' }, '还有没填完整的行：仓库要 owner/name，PR 号要数字'))),
 
+          /* ---- 采集 ---- */
           h('div', { className: 'dmr-sec' },
-            h('div', { className: 'dmr-sec-title' }, '什么时候叫我'),
-            h(NotifyBlock, { draft, set, onToggleKind: toggleKind })),
+            h('div', { className: 'dmr-sec-title' }, '② 怎么采集'),
+            h('div', { className: 'dmr-sec-sub' }, '决定「谁来查 GitHub」。三种来源，按你的机器情况选。'),
 
+            h(Field, { label: '采集来源' },
+              h('select', { className: 'dmr-select', value: source, onChange: set('source') },
+                h('option', { value: 'local' }, 'local —— 插件自己查（推荐）'),
+                h('option', { value: 'file' }, 'file —— 读别人写好的状态文件'),
+                h('option', { value: 'both' }, 'both —— 先读文件，过期了自己查')),
+              h(Note, null,
+                source === 'local'
+                  ? h('span', null, h('b', null, '插件自己直接查 GitHub。'), ' 不需要任何额外程序，装了就能用。缺点是机器休眠时它也停。')
+                  : source === 'file'
+                    ? h('span', null, h('b', null, '读外部程序写好的状态文件。'), ' 适合「云端一直在盯、本机经常休眠」：你在云上跑一个采集器把结果落盘，插件只负责读和叫醒。需要填下面的「状态文件路径」。')
+                    : h('span', null, h('b', null, '先读文件，文件过期（超过「过期阈值」没更新）了再自己查 GitHub。'), ' 文件新鲜时省掉 GitHub 请求，文件断了也有兜底。'))),
+
+            source === 'local' ? null : h(Field, { label: '状态文件路径' },
+              h('input', {
+                className: 'dmr-input dmr-mono',
+                placeholder: 'C:\\path\\to\\状态.json',
+                value: draft.stateFile || '', onChange: set('stateFile'),
+              }),
+              h(Note, null,
+                '文件里要有 ', h('code', null, 'pulledAt'),
+                '（采集时间）和 ', h('code', null, 'prs'),
+                '（PR 状态表）。格式示例：',
+                h('div', { className: 'dmr-mono', style: { marginTop: 4 } },
+                  '{ "pulledAt": "2026-12-07T04:44:20Z",',
+                  h('br'),
+                  '  "prs": { "owner/name#123": { "state": "open", "merged": false, "ci": "success" } } }'))),
+
+            source === 'local' ? null : h(Field, { label: '文件过期阈值（分钟）' },
+              h('input', {
+                className: 'dmr-num', type: 'number', min: 5, max: 1440,
+                value: draft.staleMin, onChange: set('staleMin'),
+              }),
+              h(Note, null,
+                '文件超过这么久没更新就当它「不新鲜」了。', source === 'file' ? ' file 模式下会报错提醒你去检查采集程序。' : ' both 模式下会改用 local 兜底。'))),
+
+          /* ---- 什么时候叫我 ---- */
           h('div', { className: 'dmr-sec' },
-            h('div', { className: 'dmr-sec-title' }, 'GitHub 凭据'),
+            h('div', { className: 'dmr-sec-title' }, '③ 什么时候叫我'),
+            h('div', { className: 'dmr-sec-sub' }, '只在「状态真的变了」的时候叫一次，不会反复喊同一件事。'),
+
+            h(Field, { label: '总开关' },
+              h('label', { className: 'dmr-switch' },
+                h('input', { type: 'checkbox', checked: Boolean(draft.enabled), onChange: set('enabled') }),
+                h('span', null, draft.enabled ? '开着（会查、会叫）' : '关着（不查、不叫，配置都保留）'))),
+
+            h(Field, { label: '多久查一次（分钟）' },
+              h('input', {
+                className: 'dmr-num', type: 'number', min: 1, max: 240,
+                value: draft.intervalMin, onChange: set('intervalMin'),
+              }),
+              h(Note, null,
+                '盯的 PR 少，10 分钟够；盯十几个以上建议 30 分钟起。',
+                ' GitHub 对未认证请求限流很低（每小时几十次），配了 token 会宽很多；间隔太短容易撞上限流。')),
+
+            h(Field, { label: '提醒这些变化' },
+              h('div', null,
+                KINDS.map((k) => h('div', { key: k.id, className: 'dmr-kind' },
+                  h('label', { className: 'dmr-switch' },
+                    h('input', {
+                      type: 'checkbox', checked: (draft.notifyOn || []).includes(k.id),
+                      onChange: () => toggleKind(k.id),
+                    }),
+                    h('span', null, k.label)),
+                  h(Note, null, k.note)))))),
+
+          /* ---- 凭据 ---- */
+          h('div', { className: 'dmr-sec' },
+            h('div', { className: 'dmr-sec-title' }, '④ GitHub 凭据'),
+            h('div', { className: 'dmr-sec-sub' }, 'local 模式要读 GitHub 的公开信息，带个 token 才不容易被限流。'),
+
             h(Field, { label: 'Token' },
               h('input', {
                 className: 'dmr-input', type: 'password',
-                placeholder: '留空则用环境变量 GITHUB_TOKEN 或本机 git 凭据',
+                placeholder: 'ghp_… 或 github_pat_…（留空则用 GITHUB_TOKEN / git 凭据）',
                 value: draft.githubToken || '', onChange: set('githubToken'),
-              })),
-            h('div', { className: 'dmr-hint' }, '只读权限就够。本机往 GitHub 推过东西的话，留空通常也能直接用。')),
+              }),
+              h(Note, null,
+                h('div', null, h('b', null, '怎么弄：'), ' GitHub → Settings → Developer settings → Personal access tokens → 生成一个，'),
+                h('div', null, '权限只要 ', h('code', null, 'repo'), ' 的只读（公开仓库甚至可以不勾）就够，只用来读 PR 和 CI 状态。'),
+                h('div', null, '留空会依次尝试：环境变量 ', h('code', null, 'GITHUB_TOKEN'), ' → 本机 git 凭据（这台机器往 GitHub 推过东西的话通常直接能用）。')))),
 
+          /* ---- 操作 ---- */
           h('div', { className: 'dmr-actions' },
-            h('button', { className: 'dmr-btn primary', onClick: save, disabled: busy }, busy ? '处理中…' : '保存'),
-            h('button', { className: 'dmr-btn', onClick: poll, disabled: busy || !valid }, '立即检查'),
+            h('button', { className: 'dmr-btn primary', onClick: save, disabled: busy }, busy ? '处理中…' : '保存配置'),
+            h('button', { className: 'dmr-btn', onClick: poll, disabled: busy || !valid }, '现在查一次'),
             h('button', { className: 'dmr-btn', onClick: reset, disabled: busy }, '恢复默认'),
             msg ? h('span', { className: msg.startsWith('已') ? 'dmr-ok' : 'dmr-warn' }, msg) : null),
 
-          h(StateBlock, { state: stateData })));
+          /* ---- 状态 ---- */
+          h('div', { className: 'dmr-sec' },
+            h('div', { className: 'dmr-sec-title' }, '现在的情况'),
+            h('div', { className: 'dmr-state' },
+              h('div', null, '上次检查：', st.lastPollAt ? new Date(st.lastPollAt).toLocaleString() : '还没检查过',
+                st.lastSource ? h('span', { className: 'dmr-hint' }, '（来源 ' + st.lastSource + '）') : null),
+              (source === 'file' || source === 'both')
+                ? h('div', null, '状态文件：', st.fileAgeMin === null ? '读不到或没配' : st.fileAgeMin + ' 分钟前更新')
+                : null,
+              st.lastFireAt ? h('div', null, '上次叫醒：', new Date(st.lastFireAt).toLocaleString()) : null,
+              st.lastError ? h('div', { className: 'dmr-warn' }, '出错：' + st.lastError) : null,
+              changes.length
+                ? h('div', null, '最近的变化：',
+                    changes.map((c, i) => h('div', { key: i, className: 'dmr-mono' },
+                      '#' + c.pr + ' ' + c.repo + '　' +
+                      (c.kind === 'merged' ? '已合并' : c.kind === 'closed' ? '被关闭' : 'CI 挂了'))))
+                : null,
+              watched.length
+                ? h('div', { className: 'dmr-mono', style: { marginTop: 6 } },
+                    watched.map((w, i) => h('div', { key: i },
+                      '#' + w.pr + '　' + w.repo + '　' +
+                      (w.current ? w.current.state + (w.current.merged ? '/merged' : '') + ' · ' + w.current.ci : '还没数据'))))
+                : h('div', { className: 'dmr-hint' }, '监控列表是空的，先在 ① 里加一行。')))));
     }
 
     return {

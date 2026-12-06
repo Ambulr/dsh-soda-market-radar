@@ -48,6 +48,31 @@ Configuration is stored in `~/.dsh/dsh-market-radar.json` if you prefer to edit 
 - The previous state is kept in `~/.dsh/dsh-market-radar.state.json`; only a real transition (merged / closed / CI failure) produces a notification.
 - A notification is delivered to the most recently active **idle** session through the official `agent.followup()` channel. It never fabricates events or rewrites session logs.
 
+## Advanced: read from an external collector
+
+By default the plugin queries GitHub itself (`local` mode). If your machine sleeps a lot and you would rather have something always-on do the watching, point `source` at a state file:
+
+```json
+{
+  "source": "file",
+  "stateFile": "C:\\path\\to\\state.json",
+  "staleMin": 60
+}
+```
+
+The file must have this shape:
+
+```json
+{
+  "pulledAt": "2026-12-07T04:44:20Z",
+  "prs": {
+    "owner/name#123": { "state": "open", "merged": false, "ci": "success" }
+  }
+}
+```
+
+`pulledAt` older than `staleMin` counts as stale. Use `both` to fall back to a direct GitHub query when the file goes stale — that way a broken collector degrades instead of going silent.
+
 ## Limits
 
 - **Your machine has to be running.** This is a local plugin; if the machine sleeps, so does the radar.

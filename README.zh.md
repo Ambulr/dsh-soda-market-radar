@@ -48,6 +48,31 @@
 - 上一次的状态存在 `~/.dsh/dsh-market-radar.state.json`；只有真的迁移（合并 / 关闭 / CI 挂）才会通知。
 - 通知走官方 `agent.followup()` 通道，递给最近活跃的**空闲**会话。不编事件、不改会话日志。
 
+## 进阶：读外部采集器的结果
+
+默认插件自己查 GitHub（`local`）。如果你的机器经常休眠、想让一个常驻的东西替你盯，可以把 `source` 指到状态文件：
+
+```json
+{
+  "source": "file",
+  "stateFile": "C:\\path\\to\\状态.json",
+  "staleMin": 60
+}
+```
+
+文件长这样：
+
+```json
+{
+  "pulledAt": "2026-12-07T04:44:20Z",
+  "prs": {
+    "owner/name#123": { "state": "open", "merged": false, "ci": "success" }
+  }
+}
+```
+
+`pulledAt` 超过 `staleMin` 分钟没更新就算过期。用 `both` 可以在文件过期时回落成自己查 GitHub —— 采集器挂了只是降级，不会静默停摆。
+
 ## 限制
 
 - **本机必须开着。** 这是本地插件，机器睡了它也跟着睡。
