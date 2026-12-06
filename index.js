@@ -636,9 +636,11 @@ class Radar {
     if (!target) return false;
     const lines = changes.map((c) => {
       const type = c.type || c.kind || '';
-      const head = c.pr ? '#' + c.pr + (c.what ? ' ' + c.what : '') : (c.repo || '');
       const text = describeEvent(c, type);
-      return head + '　' + (c.pr ? c.repo + '　' : '') + text;
+      // 「repo#123 说明」比「#123 说明　repo」好认：一眼知道是哪儿的
+      const head = c.pr ? (c.repo || '') + '#' + c.pr : (c.repo || '');
+      const what = c.what ? '（' + c.what + '）' : '';
+      return head + what + '　' + text;
     });
     // 关机很久回来会积压几十条：合并成一条摘要，别一条一条砸过去
     const text = changes.length > 5
