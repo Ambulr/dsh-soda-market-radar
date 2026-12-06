@@ -44,9 +44,9 @@ window.__ModuleLoader__.load({
         ],
       },
       {
-        title: '仓库级（要在云端配置里开了对应仓库才有）',
+        title: '你自己的仓库',
         items: [
-          { id: 'star', label: 'star 变化', note: '带阈值，默认差 5 才报，星星一动不至于吵' },
+          { id: 'star', label: 'star 变化', note: '盯的是你自己的仓库（dsh-soda-* 那些），不是市场仓库；差 1 个就报' },
           { id: 'issue', label: '新 issue', note: '同样按关键字过滤，只报提到你插件的' },
         ],
       },
