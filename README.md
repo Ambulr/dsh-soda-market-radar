@@ -101,6 +101,7 @@ The cloud half keeps running (it is not on your machine): one collection pass ev
 
 Two limits worth knowing:
 
+- **Switching to plain local polling leaves the cloud half running** (it lives on Cloudflare, not on your machine). The cost is tiny: ~20 GitHub requests every 30 minutes against a 5000/hour budget on the same token — under 1%. Delete the trigger in the Cloudflare dashboard if you want it gone.
 - **The cloud queue keeps the latest 200 events.** If more than 200 changes happen while you are away, older ones roll off. That only bites on very busy repositories.
 - **If the cloud event stream is reset** (namespace swapped, KV cleared), the plugin notices that its local progress is ahead of the cloud, resets itself and says so — instead of silently receiving nothing forever.
 

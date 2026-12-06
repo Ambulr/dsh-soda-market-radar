@@ -455,6 +455,10 @@ class Radar {
       }
       const queue = Array.isArray(latest.pending) ? latest.pending : [];
       if (!queue.length) return { ok: true, taken: [] };
+      if (queue.length >= 500) {
+        // 队列顶格说明积压了很久、云端还在往里塞，最早的已被滚掉
+        this.lastError = '待汇报队列已满（500 条），更早的变化可能被滚掉了';
+      }
 
       // 平时一次 8 条；积压超过 20 条说明关机很久了，一次取完合并成一条摘要报
       const burst = queue.length > 20;
