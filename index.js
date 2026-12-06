@@ -97,6 +97,12 @@ function isSubagent(agent) {
 }
 
 /** 把一条事件说成人话 */
+/** 标题太长会把一条通知撑满屏，截一下 */
+function shortTitle(t) {
+  const one = String(t || '').replace(/\s+/g, ' ').trim();
+  return one.length > 56 ? one.slice(0, 56) + '…' : one;
+}
+
 function describeEvent(c, type) {
   switch (type) {
     case 'merged': return '已合并';
@@ -113,8 +119,8 @@ function describeEvent(c, type) {
       if (c.todayStars) parts.push('今天 ' + c.todayStars);
       return parts.join('，') + '（现在 ' + (c.to || 0) + '）';
     }
-    case 'issue': return '新 issue' + (c.title ? '：' + c.title : '');
-    case 'new-pr': return '新 PR' + (c.title ? '：' + c.title : '');
+    case 'issue': return '新 issue' + (c.title ? '：' + shortTitle(c.title) : '');
+    case 'new-pr': return '新 PR' + (c.title ? '：' + shortTitle(c.title) : '');
     default: return type || '有变化';
   }
 }
