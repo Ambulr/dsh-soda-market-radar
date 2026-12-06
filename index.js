@@ -87,6 +87,24 @@ function isSubagent(agent) {
   return /subagent|child/i.test(id) || agent?.isSubagent === true;
 }
 
+/** 把一条事件说成人话 */
+function describeEvent(c, type) {
+  switch (type) {
+    case 'merged': return '已合并';
+    case 'closed': return '被关闭';
+    case 'ci-failure': return 'CI 挂了';
+    case 'comment': return (c.n ? '有 ' + c.n + ' 条新评论' : '有新评论');
+    case 'review': return (c.n ? '有 ' + c.n + ' 条新 review' : '有新 review');
+    case 'inline-comment': return (c.n ? '有 ' + c.n + ' 条行内批注' : '有新行内批注');
+    case 'labels': return '标签变了';
+    case 'push': return '推了新提交';
+    case 'star': return 'star ' + (c.from || 0) + ' → ' + (c.to || 0);
+    case 'issue': return '新 issue' + (c.title ? '：' + c.title : '');
+    case 'new-pr': return '新 PR' + (c.title ? '：' + c.title : '');
+    default: return type || '有变化';
+  }
+}
+
 function resolveToken(cfg) {
   if (cfg.githubToken) return String(cfg.githubToken);
   if (process.env.GITHUB_TOKEN) return process.env.GITHUB_TOKEN;
@@ -480,15 +498,10 @@ class Radar {
     const target = targetArg || this.pickTarget();
     if (!target) return false;
     const lines = changes.map((c) => {
-      const kind =
-        c.kind === 'merged' ? '已合并'
-        : c.kind === 'closed' ? '被关闭'
-        : 'CI 挂了';
-      const head = '#' + c.pr + (c.what ? ' ' + c.what : '');
-      const tail = c.from.ci !== c.to.ci && c.kind !== 'merged' && c.kind !== 'closed'
-        ? '（CI：' + c.from.ci + ' → ' + c.to.ci + '）'
-        : '';
-      return head + '　' + c.repo + '　' + kind + tail;
+      const type = c.type || c.kind || '';
+      const head = c.pr ? '#' + c.pr + (c.what ? ' ' + c.what : '') : (c.repo || '');
+      const text = describeEvent(c, type);
+      return head + '　' + (c.pr ? c.repo + '　' : '') + text;
     });
     const text = ['[市场雷达] GitHub 有变化：', ...lines, '', '要不要看一眼？'].join('\n');
     try {

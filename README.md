@@ -8,11 +8,21 @@ Runs entirely on your machine: no server, no webhook endpoint, no account to cre
 
 ## What it notices
 
-- a PR is **merged**
-- a PR is **closed** without merging
-- CI flips to **failure**
+**Specific PRs** (one per row):
 
-Each of these can be switched on or off.
+- **merged** / **closed** without merging
+- CI flips to **failure**
+- **new comments** / new **reviews** / new **inline review comments**
+- **labels changed**
+- **new commits pushed**
+
+**Whole repositories** (optional):
+
+- **star count changes** (thresholded — 5 by default, so a trickle of stars is not noise)
+- **new issues**
+- **new pull requests**
+
+Each category can be switched off independently.
 
 ## Install
 
