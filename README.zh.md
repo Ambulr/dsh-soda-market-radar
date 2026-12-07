@@ -150,8 +150,8 @@ MIT
 改了采集脚本或插件之后，先跑这两条，别靠肉眼：
 
 ```bash
-node tests/preflight.mjs      # 采集与搬运的 35 个意外场景
-node tests/client-smoke.mjs   # 设置页渲染（不打开 DSH 也能跑）
+node tests/preflight.mjs      # 采集与搬运的 38 个意外场景
+node tests/client-smoke.mjs   # 设置页渲染 29 项（不打开 DSH 也能跑）
 ```
 
 两套测试都用临时目录和本地假数据，不会碰你的真实状态文件。
