@@ -2,6 +2,11 @@
 
 > **0.x 阶段的 patch 号是开发期计数，不代表语义化程度**（2026-12-07 补记）：这一天从 0.1.0 走到 0.5.28，minor 号（0.1 → 0.5）对应的是真实功能块，patch 号不是 —— 有不少是当天随手发的。从 1.0.0 起按语义化来，并且一天最多发一次版本。
 
+## 1.0.1
+
+- 修「计划任务每 30 分钟弹一个黑窗口」（2026-12-07 晚现场）：任务直接跑 `node.exe` 会闪一个控制台窗口，`radar-pull.mjs` 里 `execFileSync` 跑 `pnpm dlx wrangler` 又没加 `windowsHide`，于是窗口黑屏挂到超时（120 s）。现在两层都藏：脚本加 `windowsHide: true`；计划任务改由 `wscript` 跑一个隐藏启动器 `radar-pull-hidden.vbs`（`Run ..., 0, False`）。
+- 踩坑记一笔：**VBS 必须写 UTF-16LE + BOM**。VBScript 默认按 ANSI 读文件，UTF-8 写的 VBS 里中文路径会乱码，任务会「成功退出但什么都没跑」（`Last Result: 0`，日志一行都不多）。改成 UTF-16 后才真正跑通。
+
 ## 1.0.0
 
 - **转正**：插件已合并进 awesome-dsh-plugin 市场（PR #21330 那批之后），不再是试验品。0.x 是开发期一路 patch 上来的，从这一版起按稳定版走。

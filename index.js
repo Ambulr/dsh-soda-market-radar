@@ -165,11 +165,31 @@ function nodeExecutable() {
   return null;
 }
 
-function installTask(script) {
+/** 计划任务直接跑 console 程序一定会闪一个窗口；写个 VBS 用 wscript 以隐藏模式拉起 */
+function installHiddenLauncher(script) {
   const node = nodeExecutable();
-  const tr = node
-    ? '"' + node + '" "' + script + '"'
-    : 'cmd /c set ELECTRON_RUN_AS_NODE=1&&"' + process.execPath + '" "' + script + '"';
+  const cmd = node
+    ? `"${node}" "${script}"`
+    : `cmd /c set ELECTRON_RUN_AS_NODE=1&&"${process.execPath}" "${script}"`;
+  const vbs = path.join(path.dirname(script), 'radar-pull-hidden.vbs');
+  // VBS：Run 的命令串里每个 " 要写成 ""；0 = 隐藏窗口，False = 不等待。
+  // 必须写 UTF-16LE + BOM —— VBScript 默认按 ANSI 读文件，UTF-8 中文路径会乱码（2026-12-07 修）
+  fs.writeFileSync(
+    vbs,
+    Buffer.from(
+      '\uFEFF' +
+        "' 由 dsh-soda-market-radar 自动生成，别手改。\r\n" +
+        'CreateObject("WScript.Shell").Run "' + cmd.replace(/"/g, '""') + '", 0, False\r\n',
+      'utf16le',
+    ),
+  );
+  return vbs;
+}
+
+function installTask(script) {
+  // 隐藏启动器包一层：任务跑 node 本身也会弹窗，wscript 把窗口藏掉（2026-12-07 修）
+  const vbs = installHiddenLauncher(script);
+  const tr = 'wscript.exe "' + vbs + '"';
   execFileSync('schtasks.exe', ['/Create', '/TN', TASK_NAME, '/TR', tr, '/SC', 'MINUTE', '/MO', '30', '/RL', 'LIMITED', '/F'], {
     stdio: 'ignore',
     timeout: 30_000,
