@@ -440,8 +440,15 @@ class Radar {
     let doc;
     try {
       doc = JSON.parse(fs.readFileSync(file, 'utf8'));
-    } catch {
-      return { ok: false, error: '读不到状态文件：' + file };
+    } catch (e) {
+      // 「路径写错了」和「文件内容坏了」是两件事，让人自己判断
+      const missing = e && e.code === 'ENOENT';
+      return {
+        ok: false,
+        error: missing
+          ? '状态文件不存在：' + file + '（路径写错了，或者采集还没跑过第一次）'
+          : '状态文件内容不是合法 JSON：' + file + '（可能写到一半被打断，删掉它让采集重建）',
+      };
     }
     let cloudError = null;
     if (doc.error) {
