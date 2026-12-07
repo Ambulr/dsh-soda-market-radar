@@ -16,6 +16,9 @@
         staleMin: 60
         # file 模式下是否在会话进行中也轮询这个文件（关掉 = 只在开工时读一次）
         pollInSession: true
+        # 开机自启：让本机采集脚本定期跑（Windows 用户级计划任务，不要管理员）。
+        # 只在 file / both 模式下有用；切回 local、关插件、清空 collectScript 时会自动卸掉
+        autostart: false
         # 要盯的 PR：[{ repo: owner/name, pr: 123, what: 可选说明 }]
         # 在 设置 → 市场雷达 里图形化编辑更省事，下面这行是格式示例，去掉前面的 # 就能用：
         # watch: [{ repo: 'owner/name', pr: 21330, what: '我的功能' }]

@@ -1,6 +1,6 @@
 {
   "name": "dsh-soda-market-radar",
-  "version": "0.5.25",
+  "version": "0.5.26",
   "description": "Watch the GitHub things you care about (PR state, CI, comments, reviews, labels, pushes, stars, issues) from inside DeepSeek Harness, and wake an idle session when something changes. 在 DeepSeek Harness 里盯 GitHub 上你在意的东西（PR 状态 / CI / 评论 / review / 标签 / 新提交 / star / issue），有变化就唤醒空闲会话。",
   "type": "module",
   "main": "index.js",
