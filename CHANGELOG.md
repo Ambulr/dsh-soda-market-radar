@@ -1,5 +1,9 @@
 # 更新日志
 
+## 0.5.28
+
+- 修 0.5.27 留下的显示问题：`source.kind` 给的是 `'user'`，界面把通知渲染成**主人自己发的消息**。改成 `{ kind: 'proactive', form: 'notice', summary: '市场雷达' }`（照 `dsh-auto-wake` 的写法），界面按通知显示，标签是「市场雷达」。
+
 ## 0.5.27
 
 - 修一个会把整轮对话打崩的 bug：唤醒空闲会话时 `followup()` 传的是裸字符串，而 DSH 的签名是 `followup(message: UserMessage)`。inbox 里存的不是消息对象，驱动器读 `source.kind` 直接抛 `Cannot read properties of undefined (reading 'kind')`，那一轮零步失败，UI 上就多一个「处理失败」的空轮。现在包成 `{ role, content, source }` 再交出去。

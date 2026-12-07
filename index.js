@@ -639,7 +639,10 @@ class Radar {
         target.followup({
           role: 'user',
           content: [{ type: 'text', text }],
-          source: { kind: 'user' },
+          // source.kind 不能给 'user' —— 那会让界面把它渲染成「主人自己发的消息」。
+          // 用 'proactive' + form 'notice' + summary，界面按通知渲染，标签就是 summary
+          // （照 dsh-auto-wake 的写法，那边标签显示「自动唤醒」）。
+          source: { kind: 'proactive', form: 'notice', summary: '市场雷达' },
         });
         this.lastFireAt = Date.now();
       }
