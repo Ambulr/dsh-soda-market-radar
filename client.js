@@ -303,6 +303,11 @@ window.__ModuleLoader__.load({
       };
 
       const reset = async () => {
+        // 误点一下就把监控列表全清了，先确认
+        const sure = typeof window !== 'undefined' && typeof window.confirm === 'function'
+          ? window.confirm('恢复默认会把监控列表、提醒类型、采集设置全部清空，确定？')
+          : true;
+        if (!sure) return;
         const r = await post('/config', { action: 'reset' });
         if (r && r.ok) {
           setDraft({ ...r.config, watch: [], notifyOn: [...(r.config.notifyOn || [])] });
