@@ -632,7 +632,15 @@ class Radar {
       : ['[市场雷达] GitHub 有变化：', ...lines, '', '要不要看一眼？'].join('\n');
     try {
       if (typeof target.followup === 'function') {
-        target.followup(text);
+        // 2026-12-07 修：DSH 的 followup 签名是 followup(message: UserMessage)，
+        // 传裸字符串时 inbox 里存的就不是消息对象，驱动器去读 source.kind 直接
+        // 抛「Cannot read properties of undefined (reading 'kind')」，把整轮打成
+        // 空错误轮（UI 显示「处理失败」）。必须包成带 role/content/source 的消息。
+        target.followup({
+          role: 'user',
+          content: [{ type: 'text', text }],
+          source: { kind: 'user' },
+        });
         this.lastFireAt = Date.now();
       }
     } catch (error) {

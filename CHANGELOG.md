@@ -1,5 +1,10 @@
 # 更新日志
 
+## 0.5.27
+
+- 修一个会把整轮对话打崩的 bug：唤醒空闲会话时 `followup()` 传的是裸字符串，而 DSH 的签名是 `followup(message: UserMessage)`。inbox 里存的不是消息对象，驱动器读 `source.kind` 直接抛 `Cannot read properties of undefined (reading 'kind')`，那一轮零步失败，UI 上就多一个「处理失败」的空轮。现在包成 `{ role, content, source }` 再交出去。
+- 顺手记一笔：这类错误发生在下一轮异步执行里，外面那层 `try/catch` 抓不到，所以插件一直以为自己通知成功了。
+
 ## 0.5.26
 
 - 默认配置模板补上 `autostart` 这一项的说明（之前只在设置页里能看见）。
