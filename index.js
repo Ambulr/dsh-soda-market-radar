@@ -520,33 +520,6 @@ class Radar {
     }
   }
 
-  /** file 模式：读外部程序写的状态文件 */
-  readStateFile() {
-    const file = this.cfg.stateFile;
-    if (!file) return { error: '没配 stateFile（file 模式必须指定状态文件路径）' };
-    let doc;
-    try {
-      doc = JSON.parse(fs.readFileSync(file, 'utf8'));
-    } catch {
-      return { error: '读不到状态文件：' + file };
-    }
-    const age = Date.now() - Date.parse(doc.pulledAt || 0);
-    const fresh = Number.isFinite(age) && age <= (this.cfg.staleMin || 60) * 60_000;
-    if (!fresh) return { error: '状态文件过期：' + file + '（超过 ' + (this.cfg.staleMin || 60) + ' 分钟没更新）' };
-
-    // 外部文件的 prs 可能是 { "<pr号>": {...} }（老格式），统一成 { "repo#pr": {...} }
-    const prs = {};
-    const raw = doc.prs || {};
-    const watch = this.cfg.watch || [];
-    const byPr = {};
-    for (const w of watch) byPr[String(w.pr)] = w.repo;
-    for (const [k, v] of Object.entries(raw)) {
-      const key = k.includes('#') ? k : byPr[k] ? byPr[k] + '#' + k : k;
-      prs[key] = v;
-    }
-    return { prs, fresh };
-  }
-
   /** local 模式：直连 GitHub 查一遍 */
   async collectLocal() {
     const token = resolveToken(this.cfg);
