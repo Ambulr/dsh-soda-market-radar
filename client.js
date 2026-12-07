@@ -270,9 +270,9 @@ window.__ModuleLoader__.load({
 
       const save = async () => {
         const bad = draft.watch.find((w) =>
-          !/^[\w.-]+\/[\w.-]+$/.test(String(w.repo || '')) || String(w.pr || '').trim() === '');
+          !/^[\w.-]+\/[\w.-]+$/.test(String(w.repo || '')) || !/^\d+$/.test(String(w.pr || '').trim()));
         if (bad) {
-          setMsg('还有一行没填完整：仓库要 owner/name，PR 号要数字');
+          setMsg('还有一行没填对：仓库要写成 owner/name，PR 号只能填数字（就是 PR 地址最后那段）');
           return;
         }
         try {
@@ -315,8 +315,9 @@ window.__ModuleLoader__.load({
         }
       };
 
+      // 和保存时同一个判据：PR 号必须是数字
       const valid = draft.watch.every((w) =>
-        /^[\w.-]+\/[\w.-]+$/.test(String(w.repo || '')) && String(w.pr || '').trim() !== '');
+        /^[\w.-]+\/[\w.-]+$/.test(String(w.repo || '')) && /^\d+$/.test(String(w.pr || '').trim()));
       const source = draft.source || 'local';
       const st = stateData || {};
       const watched = st.watched || [];
