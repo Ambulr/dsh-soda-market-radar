@@ -1,8 +1,9 @@
 # 更新日志
 
-## 0.5.28
+## 1.0.0
 
-- 修 0.5.27 留下的显示问题：`source.kind` 给的是 `'user'`，界面把通知渲染成**主人自己发的消息**。改成 `{ kind: 'proactive', form: 'notice', summary: '市场雷达' }`（照 `dsh-auto-wake` 的写法），界面按通知显示，标签是「市场雷达」。
+- **转正**：插件已合并进 awesome-dsh-plugin 市场（PR #21330 那批之后），不再是试验品。0.x 是开发期一路 patch 上来的，从这一版起按稳定版走。
+- 修 0.5.27 留下的显示问题：`source.kind` 给的是 `'user'`，界面把通知渲染成**主人自己发的消息**。改成 `{ kind: 'proactive', form: 'notice', summary: '市场雷达' }`（照 `dsh-auto-wake` / `todo-nag` 的写法），界面按通知显示，标签是「市场雷达」。
 
 ## 0.5.27
 
